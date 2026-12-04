@@ -2,3 +2,9 @@ architecture.md
 design.md
 TODO.md
 design-screenshots/
+node_modules/
+dist/
+
+# Docs are private and kept local. Only READMEs are public.
+*.md
+!README.md

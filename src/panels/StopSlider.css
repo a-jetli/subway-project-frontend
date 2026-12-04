@@ -1,0 +1,107 @@
+.stop-slider {
+  width: 100%;
+  max-width: 380px;
+  padding: 9px 14px 8px;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-ink);
+  color: var(--color-on-sign);
+  pointer-events: auto;
+}
+
+.stop-slider__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stop-slider__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.stop-slider__count,
+.stop-slider__ends {
+  font-size: var(--text-floor);
+  color: var(--color-muted);
+}
+
+.stop-slider__count {
+  flex-shrink: 0;
+}
+
+/* The rail is the line's own track map, zoomed in, fading out at both edges as it
+   scrolls past. The knob stays in the middle. */
+.stop-slider__rail {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  cursor: grab;
+  touch-action: none;
+  border-radius: var(--radius-control);
+  mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent);
+}
+
+.stop-slider__rail:active {
+  cursor: grabbing;
+}
+
+/* Glides to each picked stop; follows the pointer at once while dragging. */
+.stop-slider__map {
+  transition: transform 180ms ease-out;
+}
+
+.stop-slider__map--dragging {
+  transition: none;
+}
+
+.stop-slider__tracks path {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 2px;
+}
+
+.stop-slider__ticks circle {
+  fill: var(--color-on-sign);
+}
+
+.stop-slider__knob-spot {
+  transition: transform 180ms ease-out;
+}
+
+.stop-slider__knob {
+  fill: var(--color-on-sign);
+  stroke: var(--color-ink);
+  stroke-width: 2px;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 120ms ease-out;
+}
+
+/* design.md, Interactions: the knob grows to 1.12 while dragged. */
+.stop-slider__knob--dragging {
+  transform: scale(1.12);
+}
+
+/* Before a stop is picked, the knob waits on the first stop, dimmed. */
+.stop-slider__knob--unset {
+  opacity: 0.45;
+}
+
+.stop-slider__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stop-slider__ends span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

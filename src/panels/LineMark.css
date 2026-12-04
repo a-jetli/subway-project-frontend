@@ -1,0 +1,39 @@
+.line-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+  transition: transform 120ms ease-out;
+}
+
+.line-mark--small {
+  min-width: 18px;
+  font-size: 14px;
+}
+
+.line-mark--medium {
+  min-width: 28px;
+  font-size: 20px;
+}
+
+.line-mark--large {
+  min-width: 30px;
+  font-size: 26px;
+}
+
+.line-mark--wide.line-mark--small {
+  font-size: 13px;
+}
+
+.line-mark--wide.line-mark--medium {
+  font-size: 15px;
+}
+
+.line-mark--wide.line-mark--large {
+  font-size: 18px;
+}

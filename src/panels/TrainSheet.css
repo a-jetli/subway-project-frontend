@@ -1,0 +1,47 @@
+.train-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.train-sheet__section:last-child {
+  border-bottom: none;
+}
+
+.train-sheet__label {
+  font-size: var(--text-floor);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.train-sheet__value {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.train-sheet__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+}
+
+/* design.md, Three kinds of time: predicted times use "~" with a dotted underline. */
+.train-sheet__estimate {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.train-sheet__estimate--stale {
+  color: var(--color-amber);
+}
+
+.train-sheet__muted {
+  font-size: var(--text-floor);
+  color: var(--color-muted);
+}

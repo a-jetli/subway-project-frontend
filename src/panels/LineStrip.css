@@ -1,0 +1,110 @@
+.line-strip {
+  position: relative;
+}
+
+/* The tracks sit over the rows' left padding. Only the trains take clicks there. */
+.line-strip__tracks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.line-strip__track path {
+  fill: none;
+  stroke-width: 2px;
+}
+
+.line-strip__dots circle {
+  fill: var(--color-on-sign);
+}
+
+.line-strip__train {
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 1s linear;
+}
+
+.line-strip__train-hit {
+  fill: transparent;
+}
+
+.line-strip__train-block {
+  stroke-width: 1.5px;
+}
+
+.line-strip__train--hollow .line-strip__train-block {
+  stroke-dasharray: 2.5 2;
+}
+
+.line-strip__sonar {
+  fill: none;
+  stroke: var(--color-on-sign);
+  stroke-width: 1.5px;
+  transform-box: fill-box;
+  transform-origin: center;
+  /* Same pulse as the map's sonar (TrainLayer.css). */
+  animation: train-sonar 3s ease-out infinite;
+}
+
+.line-strip__sonars--stale .line-strip__sonar {
+  animation: none;
+  opacity: 0.3;
+}
+
+.line-strip__rows {
+  list-style: none;
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 0;
+}
+
+.line-strip__row {
+  height: 32px;
+}
+
+.line-strip__row-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.line-strip__row-button:hover,
+.line-strip__row--selected .line-strip__row-button {
+  background-color: var(--color-raised);
+}
+
+.line-strip__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.line-strip__transfers {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-strip__sonar {
+    animation: none;
+    opacity: 0.3;
+  }
+}

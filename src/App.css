@@ -1,0 +1,102 @@
+.app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-map-backdrop);
+}
+
+.map-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.left-column {
+  position: absolute;
+  top: var(--panel-inset);
+  left: var(--panel-inset);
+  bottom: calc(var(--panel-inset) + var(--bottom-bar-height, 52px) + var(--panel-gap));
+  width: var(--left-column-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  z-index: 10;
+  pointer-events: none;
+}
+
+.right-sheet {
+  position: absolute;
+  top: var(--panel-inset);
+  right: var(--panel-inset);
+  bottom: var(--panel-inset);
+  width: var(--right-sheet-width);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  pointer-events: none;
+  animation: sheet-slide-in-right var(--sheet-transition-ms) ease-out;
+}
+
+/* Centered under the free map area, above the zoom and status row (design.md, Stop slider). */
+.stop-slider-slot {
+  position: absolute;
+  bottom: calc(var(--panel-inset) + var(--bottom-bar-height, 52px) + var(--panel-gap));
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--panel-inset);
+  z-index: 15;
+  pointer-events: none;
+}
+
+@keyframes sheet-slide-in-right {
+  from {
+    transform: translateX(calc(100% + var(--panel-inset)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 699px) {
+  .left-column {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    bottom: auto;
+    width: auto;
+    gap: 6px;
+  }
+
+  .right-sheet {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--phone-credit-height, 26px) + 14px);
+    width: auto;
+    height: auto;
+    max-height: 48vh;
+    display: flex;
+    flex-direction: column;
+    animation: sheet-slide-in-bottom var(--sheet-transition-ms) ease-out;
+  }
+
+  .right-sheet > .station-board,
+  .right-sheet > .sheet {
+    max-height: 48vh;
+  }
+
+  /* Parked for the phone UI pass (TODO.md): the slider would cover most of the map. */
+  .stop-slider-slot {
+    display: none;
+  }
+
+  @keyframes sheet-slide-in-bottom {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+}

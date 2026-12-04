@@ -1,0 +1,26 @@
+.subway-layer__line,
+.subway-layer__casing,
+.subway-layer__dots {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.subway-layer__hit-area { fill: none; stroke: transparent; stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; cursor: pointer; }
+.subway-layer__casing { pointer-events: none; stroke: var(--color-ink); }
+.subway-layer__dot-outline { stroke: var(--color-ink); }
+.subway-layer__dot-fill { stroke: white; }
+.subway-layer__dot-hit { stroke: transparent; }
+.subway-layer__dots { cursor: pointer; pointer-events: stroke; }
+.subway-layer__stop-ring { fill: none; stroke: var(--color-ink); pointer-events: none; }
+
+.subway-layer__labels {
+  dominant-baseline: central;
+  font-family: var(--font-body);
+  font-weight: 600;
+  fill: var(--color-ink);
+  stroke: var(--color-map-backdrop);
+  paint-order: stroke;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
