@@ -126,6 +126,7 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
   const groupRef = useRef<SVGGElement>(null);
   const controllerRef = useRef<MapController | null>(null);
   const onClearRef = useRef(onClear);
+  const onScaleChangeRef = useRef(onScaleChange);
   const insetsRef = useRef(insets);
   const tileSetRef = useRef<TileSet>(EMPTY_TILES);
   const loadedRef = useRef(new Set<string>());
@@ -135,6 +136,9 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
   useEffect(() => {
     onClearRef.current = onClear;
   }, [onClear]);
+  useEffect(() => {
+    onScaleChangeRef.current = onScaleChange;
+  }, [onScaleChange]);
   useEffect(() => {
     insetsRef.current = insets;
     controllerRef.current?.setInsets(insets);
@@ -172,10 +176,18 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
       setTileSet(next);
     }
 
+    // Telling the parent in the same call, not from an effect after the render, lets React draw both
+    // with the new scale in one render. Otherwise each zoom step rendered twice, and the first render
+    // drew the parent's trip lines with the old step's spacing.
+    function zoomStepChanged(step: number) {
+      setZoomStepNumber(step);
+      onScaleChangeRef.current?.(stepScale(step));
+    }
+
     const controller = createMapController({
       svg,
       cameraGroups: [tileGroup, group],
-      onZoomStep: setZoomStepNumber,
+      onZoomStep: zoomStepChanged,
       insets: insetsRef.current,
       onView: updateTiles,
       onClear: () => onClearRef.current?.(),
@@ -206,11 +218,6 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
   if (zoomStepNumber !== null) {
     scale = stepScale(zoomStepNumber);
   }
-  useEffect(() => {
-    if (scale !== null) {
-      onScaleChange?.(scale);
-    }
-  }, [scale, onScaleChange]);
   let overlay: ReactNode = null;
   if (typeof children !== "function") {
     overlay = children;

@@ -1,7 +1,14 @@
 import { UNKNOWN_LINE_COLOR, lineColor } from "../lineColors.ts";
 import { trackKey } from "./families.ts";
-import { offsetPolyline, trackPoints } from "./trackCurves.ts";
-import type { TrackCurves } from "./trackCurves.ts";
+import {
+  interpolate,
+  offsetPolyline,
+  polylineLength,
+  projectOntoPolyline,
+  trackPoints,
+  withoutRepeats,
+} from "./trackCurves.ts";
+import type { PolylineProjection, TrackCurves } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 
 export type BundleLane = {
@@ -33,6 +40,7 @@ export type BundledSegment = {
 const TAPER_LANES = 2.5;
 const OFF_GUIDE_TAPER_RATIO = 0.8;
 const MAX_TAPER_SHARE = 0.25;
+const POINT_EPSILON = 0.000001;
 
 // Hand-written corridors where neighboring tracks on different station pairs would otherwise
 // draw over each other or knot together. Everything not listed here keeps its real curve.
@@ -111,7 +119,6 @@ export const TRACK_BUNDLES: readonly TrackBundle[] = [
 ];
 
 type BundleMatch = { bundle: TrackBundle; lane: BundleLane };
-type PolylineProjection = { edgeIndex: number; fraction: number };
 
 // Color families use keys like "family-N"; trains and trips pass route IDs like "R".
 // Mapping both through lineColor matches any route in the same drawn family.
@@ -146,17 +153,6 @@ export function findBundledLane(
   return null;
 }
 
-function withoutConsecutiveRepeats(points: Point[]): Point[] {
-  const result: Point[] = [];
-  for (const point of points) {
-    const last = result[result.length - 1];
-    if (last === undefined || Math.hypot(point.x - last.x, point.y - last.y) > 0.000001) {
-      result.push(point);
-    }
-  }
-  return result;
-}
-
 function guidePolyline(
   guide: string[],
   positions: ReadonlyMap<string, Point>,
@@ -179,43 +175,11 @@ function guidePolyline(
       points.push(piece[pointIndex]);
     }
   }
-  const cleaned = withoutConsecutiveRepeats(points);
+  const cleaned = withoutRepeats(points, POINT_EPSILON);
   if (cleaned.length < 2) {
     return null;
   }
   return cleaned;
-}
-
-function interpolate(from: Point, to: Point, fraction: number): Point {
-  return {
-    x: from.x + (to.x - from.x) * fraction,
-    y: from.y + (to.y - from.y) * fraction,
-  };
-}
-
-function projectOntoPolyline(point: Point, polyline: Point[]): PolylineProjection {
-  let bestEdge = 0;
-  let bestFraction = 0;
-  let shortestDistance = Infinity;
-  for (let index = 0; index < polyline.length - 1; index += 1) {
-    const from = polyline[index];
-    const to = polyline[index + 1];
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const lengthSquared = dx * dx + dy * dy;
-    let fraction = 0;
-    if (lengthSquared > 0) {
-      fraction = Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSquared));
-    }
-    const projected = interpolate(from, to, fraction);
-    const distance = Math.hypot(point.x - projected.x, point.y - projected.y);
-    if (distance < shortestDistance) {
-      shortestDistance = distance;
-      bestEdge = index;
-      bestFraction = fraction;
-    }
-  }
-  return { edgeIndex: bestEdge, fraction: bestFraction };
 }
 
 function sliceForward(polyline: Point[], start: PolylineProjection, end: PolylineProjection): Point[] {
@@ -224,7 +188,7 @@ function sliceForward(polyline: Point[], start: PolylineProjection, end: Polylin
     result.push(polyline[index]);
   }
   result.push(interpolate(polyline[end.edgeIndex], polyline[end.edgeIndex + 1], end.fraction));
-  return withoutConsecutiveRepeats(result);
+  return withoutRepeats(result, POINT_EPSILON);
 }
 
 function slicePolyline(
@@ -239,14 +203,6 @@ function slicePolyline(
   }
   const forward = sliceForward(polyline, end, start);
   return { points: [...forward].reverse(), reversed: true };
-}
-
-function polylineLength(points: Point[]): number {
-  let total = 0;
-  for (let index = 1; index < points.length; index += 1) {
-    total += Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
-  }
-  return total;
 }
 
 function trimStart(points: Point[], distance: number): Point[] {
@@ -342,7 +298,7 @@ export function bundledSegment(
   const connectStart = needsConnector(fromStationId, match.bundle.guide, match.lane.lane);
   if (connectStart) {
     const startGap = Math.hypot(fromPos.x - slice[0].x, fromPos.y - slice[0].y);
-    if (startGap > 0.000001) {
+    if (startGap > POINT_EPSILON) {
       startTrim = taperDistance(startGap, gap, sliceLength);
       prependFrom = true;
       startOffset = 0;
@@ -353,7 +309,7 @@ export function bundledSegment(
   if (connectEnd) {
     const last = slice[slice.length - 1];
     const endGap = Math.hypot(toPos.x - last.x, toPos.y - last.y);
-    if (endGap > 0.000001) {
+    if (endGap > POINT_EPSILON) {
       endTrim = taperDistance(endGap, gap, sliceLength);
       appendTo = true;
       endOffset = 0;
@@ -368,5 +324,5 @@ export function bundledSegment(
     points = [...points, toPos];
   }
 
-  return { points: withoutConsecutiveRepeats(points), startOffset, endOffset };
+  return { points: withoutRepeats(points, POINT_EPSILON), startOffset, endOffset };
 }

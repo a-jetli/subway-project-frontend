@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Complex, Line, Route, Train } from "../api/types.ts";
+import { makeTrain } from "../trains/trainFixtures.ts";
 import {
   buildLineRows,
   buildStationNameMap,
@@ -11,45 +12,14 @@ import {
   lineEndpointsLabel,
 } from "./lineSummary.ts";
 
+function makeComplex(complexId: string, stationId: string, name: string, latitude: number, longitude: number): Complex {
+  const station = { stationId, name, latitude, longitude, routeIds: ["L"], northLabel: null, southLabel: null };
+  return { complexId, groupId: complexId, name, latitude, longitude, routeIds: ["L"], stations: [station] };
+}
+
 const sampleComplexes: Complex[] = [
-  {
-    complexId: "c1",
-    groupId: "c1",
-    name: "8 Av",
-    latitude: 40.739777,
-    longitude: -74.002578,
-    routeIds: ["L"],
-    stations: [
-      {
-        stationId: "L01",
-        name: "8 Av",
-        latitude: 40.739777,
-        longitude: -74.002578,
-        routeIds: ["L"],
-        northLabel: null,
-        southLabel: "Brooklyn",
-      },
-    ],
-  },
-  {
-    complexId: "c2",
-    groupId: "c2",
-    name: "Canarsie-Rockaway Pkwy",
-    latitude: 40.646108,
-    longitude: -73.90185,
-    routeIds: ["L"],
-    stations: [
-      {
-        stationId: "L29",
-        name: "Canarsie-Rockaway Pkwy",
-        latitude: 40.646108,
-        longitude: -73.90185,
-        routeIds: ["L"],
-        northLabel: "Manhattan",
-        southLabel: null,
-      },
-    ],
-  },
+  makeComplex("c1", "L01", "8 Av", 40.739777, -74.002578),
+  makeComplex("c2", "L29", "Canarsie-Rockaway Pkwy", 40.646108, -73.90185),
 ];
 
 const routeL: Route = {
@@ -59,25 +29,6 @@ const routeL: Route = {
   color: "A7A9AC",
   textColor: "FFFFFF",
 };
-
-function makeTrain(tripId: string, routeId: string, assigned: boolean): Train {
-  return {
-    tripId,
-    routeId,
-    direction: "NORTH",
-    directionLabel: "Manhattan",
-    headsign: "8 Av",
-    assigned,
-    status: "IN_TRANSIT_TO",
-    stopId: "L06N",
-    stationName: "1 Av",
-    complexId: "119",
-    positionTime: "2026-12-04T07:03:45Z",
-    seenInFeedAt: "2026-12-04T07:03:55Z",
-    previousStop: null,
-    nextStop: null,
-  };
-}
 
 test("lineEndpointsLabel picks first and last station of the longest path", () => {
   const stationNames = buildStationNameMap(sampleComplexes);
@@ -99,10 +50,10 @@ test("lineEndpointsLabel falls back to route longName when lines data is missing
 
 test("countAssignedTrainsByRoute skips unassigned trips", () => {
   const trains = [
-    makeTrain("t1", "L", true),
-    makeTrain("t2", "L", true),
-    makeTrain("t3", "L", false),
-    makeTrain("t4", "1", true),
+    makeTrain({ tripId: "t1", routeId: "L", assigned: true }),
+    makeTrain({ tripId: "t2", routeId: "L", assigned: true }),
+    makeTrain({ tripId: "t3", routeId: "L", assigned: false }),
+    makeTrain({ tripId: "t4", routeId: "1", assigned: true }),
   ];
 
   const counts = countAssignedTrainsByRoute(trains);
@@ -119,7 +70,10 @@ test("formatRunningTrains handles loading, zero, singular, and plural", () => {
 
 test("buildLineRows combines routes, lines, stations, and assigned train counts", () => {
   const lines: Line[] = [{ routeId: "L", paths: [["L01", "L29"]] }];
-  const trains: Train[] = [makeTrain("t1", "L", true), makeTrain("t2", "L", false)];
+  const trains: Train[] = [
+    makeTrain({ tripId: "t1", routeId: "L", assigned: true }),
+    makeTrain({ tripId: "t2", routeId: "L", assigned: false }),
+  ];
 
   const rows = buildLineRows([routeL], lines, sampleComplexes, trains, true);
   assert.deepEqual(rows, [

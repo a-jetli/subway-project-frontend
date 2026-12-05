@@ -1,4 +1,3 @@
-import { easeOutCubic, progress } from "./animation.ts";
 import { toWorld } from "./webMercator.ts";
 import type { Bounds, Point } from "./webMercator.ts";
 
@@ -9,6 +8,8 @@ export const CITY_BOUNDS: Bounds = { west: -74.05, south: 40.56, east: -73.70, n
 export const SERVICE_AREA: Bounds = { west: -74.28, south: 40.48, east: -73.73, north: 40.93 };
 export const FLIGHT_DURATION = 620;
 export const MAX_ZOOM = 6;
+// Cap one fling frame so a slow frame or backgrounded tab cannot throw the map across the city.
+export const MAX_FLING_STEP_MS = 64;
 
 export type Camera = { center: Point; zoom: number };
 export type Size = { width: number; height: number };
@@ -71,16 +72,25 @@ export function centerOnPoint(point: Point, zoom: number, insets = NO_INSETS): C
 }
 
 export function stepFling(camera: Camera, velocity: Point, elapsed: number): Fling {
+  const step = Math.max(0, Math.min(MAX_FLING_STEP_MS, elapsed));
   const frictionRate = -Math.log(0.94) / 16;
-  const decay = Math.exp(-frictionRate * elapsed);
+  const decay = Math.exp(-frictionRate * step);
   const travelTime = (1 - decay) / frictionRate;
   const movement = { x: velocity.x * travelTime, y: velocity.y * travelTime };
   const nextVelocity = { x: velocity.x * decay, y: velocity.y * decay };
   return { camera: panCamera(camera, movement), velocity: nextVelocity };
 }
 
+function easeOutCubic(t: number): number {
+  const amount = Math.max(0, Math.min(1, t));
+  return 1 - (1 - amount) ** 3;
+}
+
 export function flightCamera(start: Camera, end: Camera, elapsed: number, duration = FLIGHT_DURATION): Camera {
-  const amount = progress(elapsed, duration);
+  let amount = 1;
+  if (duration > 0) {
+    amount = Math.max(0, Math.min(1, elapsed / duration));
+  }
   if (amount === 0) return start;
   if (amount === 1) return end;
   const eased = easeOutCubic(amount);

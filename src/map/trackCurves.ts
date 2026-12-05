@@ -7,7 +7,7 @@ export type TrackCurve<P> = { fromStationId: string; points: P[] };
 export type TrackCurves<P> = ReadonlyMap<string, TrackCurve<P>>;
 
 // Offset corners on a sharp bend are capped at this many lane widths, so a lane can't spike outward.
-const MITER_LIMIT = 2;
+export const MITER_LIMIT = 2;
 
 export function curveLookup<P>(tracks: { stationIds: [string, string]; points: P[] }[]): Map<string, TrackCurve<P>> {
   const curves = new Map<string, TrackCurve<P>>();
@@ -45,14 +45,22 @@ export function trackPoints(fromId: string, toId: string, curves: TrackCurves<Po
   return [from, ...inner, to];
 }
 
-function leftNormal(from: Point, to: Point): Point | null {
-  const x = to.x - from.x;
-  const y = to.y - from.y;
-  const length = Math.hypot(x, y);
+export function unitVector(from: Point, to: Point): Point | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
   if (length === 0) {
     return null;
   }
-  return { x: -y / length, y: x / length };
+  return { x: dx / length, y: dy / length };
+}
+
+function leftNormal(from: Point, to: Point): Point | null {
+  const direction = unitVector(from, to);
+  if (direction === null) {
+    return null;
+  }
+  return { x: -direction.y, y: direction.x };
 }
 
 // At a corner the offset point sits on the bisector, pushed out so both edges stay `offset` away.
@@ -68,15 +76,38 @@ function cornerNormal(before: Point, after: Point): Point {
   return { x: bisector.x * stretch, y: bisector.y * stretch };
 }
 
-function withoutRepeats(points: Point[]): Point[] {
+export function withoutRepeats(points: Point[], epsilon = 0): Point[] {
   const result: Point[] = [];
   for (const point of points) {
     const last = result[result.length - 1];
-    if (last === undefined || last.x !== point.x || last.y !== point.y) {
+    if (last === undefined) {
+      result.push(point);
+      continue;
+    }
+    let isDifferent = last.x !== point.x || last.y !== point.y;
+    if (epsilon > 0) {
+      isDifferent = Math.hypot(point.x - last.x, point.y - last.y) > epsilon;
+    }
+    if (isDifferent) {
       result.push(point);
     }
   }
   return result;
+}
+
+export function interpolate(from: Point, to: Point, fraction: number): Point {
+  return {
+    x: from.x + (to.x - from.x) * fraction,
+    y: from.y + (to.y - from.y) * fraction,
+  };
+}
+
+export function polylineLength(points: Point[]): number {
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    total += Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
+  }
+  return total;
 }
 
 // Shift a path sideways by `offset` map units; positive is to the right of the travel direction on screen.
@@ -112,10 +143,7 @@ export function pointAlong(points: Point[], progress: number): PathSpot {
   if (path.length < 2) {
     return { point: path[0], direction: null };
   }
-  let total = 0;
-  for (let index = 1; index < path.length; index += 1) {
-    total += Math.hypot(path[index].x - path[index - 1].x, path[index].y - path[index - 1].y);
-  }
+  const total = polylineLength(path);
   let remaining = Math.min(Math.max(progress, 0), 1) * total;
   for (let index = 1; index < path.length; index += 1) {
     const from = path[index - 1];
@@ -125,28 +153,40 @@ export function pointAlong(points: Point[], progress: number): PathSpot {
     if (remaining <= length || isLastEdge) {
       const amount = Math.min(remaining / length, 1);
       const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
-      return { point: { x: from.x + (to.x - from.x) * amount, y: from.y + (to.y - from.y) * amount }, direction };
+      return { point: interpolate(from, to, amount), direction };
     }
     remaining -= length;
   }
   return { point: path[path.length - 1], direction: null };
 }
 
-function distanceToEdge(point: Point, from: Point, to: Point): number {
-  const x = to.x - from.x;
-  const y = to.y - from.y;
-  const lengthSquared = x * x + y * y;
-  let amount = 0;
-  if (lengthSquared > 0) {
-    amount = Math.max(0, Math.min(1, ((point.x - from.x) * x + (point.y - from.y) * y) / lengthSquared));
+export type PolylineProjection = { edgeIndex: number; fraction: number; distance: number };
+
+export function projectOntoPolyline(point: Point, polyline: Point[]): PolylineProjection {
+  let bestEdge = 0;
+  let bestFraction = 0;
+  let shortestDistance = Infinity;
+  for (let index = 0; index < polyline.length - 1; index += 1) {
+    const from = polyline[index];
+    const to = polyline[index + 1];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const lengthSquared = dx * dx + dy * dy;
+    let fraction = 0;
+    if (lengthSquared > 0) {
+      fraction = Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSquared));
+    }
+    const projected = interpolate(from, to, fraction);
+    const distance = Math.hypot(point.x - projected.x, point.y - projected.y);
+    if (distance < shortestDistance) {
+      shortestDistance = distance;
+      bestEdge = index;
+      bestFraction = fraction;
+    }
   }
-  return Math.hypot(point.x - from.x - amount * x, point.y - from.y - amount * y);
+  return { edgeIndex: bestEdge, fraction: bestFraction, distance: shortestDistance };
 }
 
 export function distanceToPolyline(point: Point, points: Point[]): number {
-  let shortest = Infinity;
-  for (let index = 1; index < points.length; index += 1) {
-    shortest = Math.min(shortest, distanceToEdge(point, points[index - 1], points[index]));
-  }
-  return shortest;
+  return projectOntoPolyline(point, points).distance;
 }

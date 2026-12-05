@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildLaneGeometry, buildRouteGeometry, geometryPath, MITER_LIMIT, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
+import { buildLaneGeometry, buildRouteGeometry, geometryPath, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
+import { MITER_LIMIT } from "./trackCurves.ts";
 import type { LanePathSegment, RouteLanes } from "./lanes.ts";
 import type { TrackBundle } from "./trackBundles.ts";
 

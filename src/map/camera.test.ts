@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clampZoom, fitBounds, flightCamera, keepCenterInside, screenToWorld, stepFling, zoomAroundPoint, CITY_BOUNDS } from "./camera.ts";
+import {
+  CITY_BOUNDS,
+  MAX_FLING_STEP_MS,
+  clampZoom,
+  fitBounds,
+  flightCamera,
+  keepCenterInside,
+  screenToWorld,
+  stepFling,
+  zoomAroundPoint,
+} from "./camera.ts";
 import { toWorld } from "./webMercator.ts";
 
 const camera = { center: { x: 500, y: 900 }, zoom: 1.2 };
@@ -42,10 +52,13 @@ test("fit bounds puts every corner inside the padded free area", () => {
   }
 });
 
-test("flight has exact endpoints and cubic easing with logarithmic zoom", () => {
+test("flight has exact endpoints, clamps out-of-range times, and uses cubic easing with logarithmic zoom", () => {
   const end = { center: { x: 900, y: 100 }, zoom: 4.8 };
+  assert.deepEqual(flightCamera(camera, end, -1), camera);
   assert.deepEqual(flightCamera(camera, end, 0), camera);
   assert.deepEqual(flightCamera(camera, end, 620), end);
+  assert.deepEqual(flightCamera(camera, end, 800), end);
+  assert.deepEqual(flightCamera(camera, end, 10, 0), end);
   const halfway = flightCamera(camera, end, 310);
   assert.equal(halfway.center.x, 850);
   assert.ok(Math.abs(halfway.zoom - 1.2 * 4 ** 0.875) < 1e-10);
@@ -74,6 +87,12 @@ test("fling decays by 0.94 per 16ms and is independent of frame size", () => {
   assert.equal(first.velocity.x, 0.94);
   assert.ok(Math.abs(full.camera.center.x - second.camera.center.x) < 1e-10);
   assert.ok(Math.abs(full.camera.center.y - second.camera.center.y) < 1e-10);
+});
+
+test("fling caps slow frames and ignores negative elapsed time", () => {
+  const velocity = { x: 1, y: -2 };
+  assert.deepEqual(stepFling(camera, velocity, 500), stepFling(camera, velocity, MAX_FLING_STEP_MS));
+  assert.deepEqual(stepFling(camera, velocity, -10), { camera, velocity });
 });
 
 test("the camera center stays inside the service area", () => {

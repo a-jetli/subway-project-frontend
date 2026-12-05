@@ -2,12 +2,11 @@ import type { LanePathSegment, RouteLanes } from "./lanes.ts";
 import { trackKey } from "./families.ts";
 import { TRACK_BUNDLES, bundledSegment } from "./trackBundles.ts";
 import type { TrackBundle } from "./trackBundles.ts";
-import { distanceToPolyline, offsetPolyline, trackPoints } from "./trackCurves.ts";
+import { MITER_LIMIT, distanceToPolyline, offsetPolyline, trackPoints } from "./trackCurves.ts";
 import type { TrackCurves } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 
 export type LineGeometry = { points: Point[] };
-export const MITER_LIMIT = 2;
 // One station-to-station piece of a lane: its track shifted sideways, plus the station it starts at.
 type OffsetSegment = { points: Point[]; center: Point; startOffset: number; endOffset: number };
 

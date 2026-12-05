@@ -1,4 +1,5 @@
 import type { Line } from "../api/types.ts";
+import { unitVector } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 
 export type Lane = {
@@ -174,17 +175,9 @@ function position(stationId: string, positions: ReadonlyMap<string, Point>): Poi
   return point;
 }
 
-function unitDirection(from: Point, to: Point): Point {
-  const x = to.x - from.x;
-  const y = to.y - from.y;
-  const length = Math.hypot(x, y);
-  if (length === 0) return { x: 0, y: 0 };
-  return { x: x / length, y: y / length };
-}
-
 function segmentNormal(fromId: string, toId: string, positions: ReadonlyMap<string, Point>): Point {
-  const direction = unitDirection(position(fromId, positions), position(toId, positions));
-  if (direction.x === 0 && direction.y === 0) {
+  const direction = unitVector(position(fromId, positions), position(toId, positions));
+  if (direction === null) {
     throw new Error(`Stations ${fromId} and ${toId} have the same map position`);
   }
   return { x: -direction.y, y: direction.x };
@@ -193,8 +186,8 @@ function segmentNormal(fromId: string, toId: string, positions: ReadonlyMap<stri
 function stretchNormal(stretch: Stretch, positions: ReadonlyMap<string, Point>): Point {
   const firstStationId = stretch.stationIds[0];
   const lastStationId = stretch.stationIds[stretch.stationIds.length - 1];
-  const direction = unitDirection(position(firstStationId, positions), position(lastStationId, positions));
-  if (direction.x === 0 && direction.y === 0) {
+  const direction = unitVector(position(firstStationId, positions), position(lastStationId, positions));
+  if (direction === null) {
     return segmentNormal(firstStationId, stretch.stationIds[1], positions);
   }
   return { x: -direction.y, y: direction.x };
@@ -214,8 +207,10 @@ function endScore(
   for (const segment of connections.get(stationId)!) {
     if (insideSegments.has(segment.key) || !segment.routeIds.has(routeId)) continue;
     const outsideStationId = otherStation(segment, stationId);
-    const direction = unitDirection(origin, position(outsideStationId, positions));
-    score += normal.x * direction.x + normal.y * direction.y;
+    const direction = unitVector(origin, position(outsideStationId, positions));
+    if (direction !== null) {
+      score += normal.x * direction.x + normal.y * direction.y;
+    }
     outsideStops += 1;
   }
   if (outsideStops === 0) return 0;

@@ -14,7 +14,6 @@ import {
   zoomAroundPoint,
 } from "./camera.ts";
 import type { Camera, Insets, Size } from "./camera.ts";
-import { startAnimation } from "./animation.ts";
 import { MAP_ORIGIN } from "./localCoordinates.ts";
 import { zoomStep } from "./mapSizes.ts";
 import { toWorld } from "./webMercator.ts";
@@ -51,7 +50,8 @@ export function createMapController(options: ControllerOptions): MapController {
   let insets = options.insets ?? NO_INSETS;
   let camera = fitBounds(CITY_BOUNDS, size, insets, 0);
   let fittedBounds: Bounds | null = CITY_BOUNDS;
-  let stopAnimation: (() => void) | null = null;
+  let frameId = 0;
+  let previousFrameTime = 0;
   let flight: Flight | null = null;
   // Where a flyToPoint flight is headed, so a panel that opens mid-flight can re-aim it.
   let pointTarget: { point: Point; zoom: number } | null = null;
@@ -70,8 +70,9 @@ export function createMapController(options: ControllerOptions): MapController {
   }
 
   function requestFrame() {
-    if (stopAnimation === null) {
-      stopAnimation = startAnimation(drawFrame, reducedMotion.matches);
+    if (frameId === 0) {
+      previousFrameTime = performance.now();
+      frameId = requestAnimationFrame(drawFrame);
     }
   }
 
@@ -80,15 +81,18 @@ export function createMapController(options: ControllerOptions): MapController {
     velocity = { x: 0, y: 0 };
   }
 
-  function drawFrame(now: number, elapsed: number): boolean {
-    advanceMotion(now, elapsed);
+  function drawFrame(now: number) {
+    const elapsedFrame = now - previousFrameTime;
+    previousFrameTime = now;
+    advanceMotion(now, elapsedFrame);
     keepInServiceArea();
     drawCamera();
-    if (flight !== null || (pointers.size === 0 && (velocity.x !== 0 || velocity.y !== 0))) {
-      return true;
+    const hasFling = pointers.size === 0 && (velocity.x !== 0 || velocity.y !== 0);
+    if (!reducedMotion.matches && (flight !== null || hasFling)) {
+      frameId = requestAnimationFrame(drawFrame);
+    } else {
+      frameId = 0;
     }
-    stopAnimation = null;
-    return false;
   }
 
   function advanceMotion(now: number, elapsedFrame: number) {
@@ -368,7 +372,10 @@ export function createMapController(options: ControllerOptions): MapController {
   resize();
 
   function destroy() {
-    stopAnimation?.();
+    if (frameId !== 0) {
+      cancelAnimationFrame(frameId);
+      frameId = 0;
+    }
     observer.disconnect();
     svg.removeEventListener("pointerdown", pointerDown);
     svg.removeEventListener("pointermove", pointerMove);

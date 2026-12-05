@@ -4,7 +4,7 @@ import type { LanePathSegment, RouteLanes } from "../map/lanes.ts";
 import { laneSideOffset } from "../map/subwayGeometry.ts";
 import { TRACK_BUNDLES, bundledSegment } from "../map/trackBundles.ts";
 import type { TrackBundle } from "../map/trackBundles.ts";
-import { offsetPolyline, pointAlong, trackPoints } from "../map/trackCurves.ts";
+import { offsetPolyline, pointAlong, trackPoints, unitVector } from "../map/trackCurves.ts";
 import type { TrackCurves } from "../map/trackCurves.ts";
 import type { Point } from "../map/webMercator.ts";
 import type { Train } from "../api/types.ts";
@@ -123,16 +123,6 @@ export function easedEstimate(estimate: PositionEstimate, marker: TrainMarker): 
     return estimate;
   }
   return { ...estimate, progress: marker.state.distance };
-}
-
-function unitVector(from: Point, to: Point): Point | null {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) {
-    return null;
-  }
-  return { x: dx / length, y: dy / length };
 }
 
 // Which way a train at a station is facing: toward its next stop, or else away from

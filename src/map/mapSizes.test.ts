@@ -13,7 +13,6 @@ import {
   zoomStep,
 } from "./mapSizes.ts";
 import { localPoint, MAP_ORIGIN } from "./localCoordinates.ts";
-import { easeOutCubic, progress } from "./animation.ts";
 
 test("line width stays between its caps across the whole zoom range", () => {
   assert.equal(mapSizes(CITY_SCALE / 10).lineWidth, MIN_LINE_WIDTH);
@@ -61,11 +60,4 @@ test("zoom steps are quarter doublings and round-trip to a nearby scale", () => 
 
 test("localPoint numerically removes the origin before SVG serialization", () => {
   assert.deepEqual(localPoint({ x: MAP_ORIGIN.x + 3.25, y: MAP_ORIGIN.y - 7.5 }), { x: 3.25, y: -7.5 });
-});
-
-test("animation progress and easing clamp with exact endpoints", () => {
-  assert.equal(progress(-1, 620), 0);
-  assert.equal(progress(800, 620), 1);
-  assert.equal(progress(10, 0), 1);
-  assert.equal(easeOutCubic(0.5), 0.875);
 });

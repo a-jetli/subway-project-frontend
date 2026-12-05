@@ -4,6 +4,7 @@ import type { ColorFamily } from "../map/families.ts";
 import type { RouteLanes } from "../map/lanes.ts";
 import type { TrackBundle } from "../map/trackBundles.ts";
 import { advanceMarker, easedEstimate, headingAtStation, laneLookup, pointOnLane, spotPastStation } from "./trainPlacement.ts";
+import { makeTrain } from "./trainFixtures.ts";
 import type { Train } from "../api/types.ts";
 import type { PositionEstimate } from "./positionEstimate.ts";
 
@@ -74,19 +75,15 @@ test("the marker eases forward, never back, and starts fresh on a new piece of t
 });
 
 function stoppedTrain(stopId: string, nextStopId: string | null, previousStopId: string | null): Train {
-  let nextStop = null;
+  let nextStop: Train["nextStop"] = null;
   if (nextStopId !== null) {
     nextStop = { stopId: nextStopId, stationName: "", complexId: "", time: null, scheduledArrival: null };
   }
-  let previousStop = null;
+  let previousStop: Train["previousStop"] = null;
   if (previousStopId !== null) {
     previousStop = { stopId: previousStopId, stationName: "", complexId: "", scheduledDeparture: "" };
   }
-  return {
-    tripId: "t", routeId: "4", direction: "NORTH", directionLabel: null, headsign: null, assigned: true,
-    status: "STOPPED_AT", stopId, stationName: "", complexId: "", positionTime: "", seenInFeedAt: "",
-    previousStop, nextStop,
-  } as Train;
+  return makeTrain({ routeId: "4", status: "STOPPED_AT", stopId, previousStop, nextStop });
 }
 
 test("a stopped train faces its next stop, or else away from its previous one", () => {

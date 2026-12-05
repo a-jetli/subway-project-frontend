@@ -2,27 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Train } from "../api/types.ts";
 import { lastReportText, placementText, reportTimeText, trainDirectionText, trainHeading } from "./trainDescription.ts";
+import { makeTrain } from "./trainFixtures.ts";
 
 const nowMs = Date.parse("2026-12-04T17:00:00Z");
 
-function train(overrides: Partial<Train>): Train {
-  return {
-    tripId: "t1",
+function train(overrides: Partial<Train> = {}): Train {
+  return makeTrain({
     routeId: "A",
-    direction: "SOUTH",
-    directionLabel: "Downtown",
     headsign: null,
-    assigned: true,
-    status: "IN_TRANSIT_TO",
     stopId: "A36S",
     stationName: "Chambers St",
     complexId: "624",
     positionTime: "2026-12-04T16:59:40Z",
     seenInFeedAt: "2026-12-04T16:59:50Z",
-    previousStop: null,
-    nextStop: null,
     ...overrides,
-  };
+  });
 }
 
 test("the heading prefers the headsign, then a sign that reads alone, then the direction", () => {

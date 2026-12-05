@@ -12,8 +12,15 @@ import {
   parseTrips,
 } from "./validate.ts";
 
-// Each fixture below is one real record copied from a saved backend response,
-// except sampleLine (the /api/lines endpoint is still in progress).
+// Each fixture below is one real record copied from a saved backend response.
+
+function expectDataError(run: () => unknown, message: string): void {
+  assert.throws(run, (error: unknown) => {
+    assert.ok(error instanceof ApiDataError);
+    assert.equal(error.message, message);
+    return true;
+  });
+}
 
 const sampleComplex = {
   complexId: "119",
@@ -112,70 +119,46 @@ const sampleLine = {
 };
 
 test("parseStations accepts a real complex record", () => {
-  const result = parseStations([sampleComplex]);
-  assert.deepEqual(result, [sampleComplex]);
+  assert.deepEqual(parseStations([sampleComplex]), [sampleComplex]);
 });
 
 test("parseRoutes accepts a real route record", () => {
-  const result = parseRoutes([sampleRoute]);
-  assert.deepEqual(result, [sampleRoute]);
+  assert.deepEqual(parseRoutes([sampleRoute]), [sampleRoute]);
 });
 
 test("parseTrains accepts a real train record", () => {
-  const result = parseTrains([sampleTrain]);
-  assert.deepEqual(result, [sampleTrain]);
+  assert.deepEqual(parseTrains([sampleTrain]), [sampleTrain]);
 });
 
 test("parseStatus accepts a real status record", () => {
-  const result = parseStatus(sampleStatus);
-  assert.deepEqual(result, sampleStatus);
+  assert.deepEqual(parseStatus(sampleStatus), sampleStatus);
 });
 
 test("parseArrivals accepts a real arrivals record", () => {
-  const result = parseArrivals(sampleArrivals, "/api/stations/611/arrivals");
-  assert.deepEqual(result, sampleArrivals);
+  assert.deepEqual(parseArrivals(sampleArrivals, "/api/stations/611/arrivals"), sampleArrivals);
 });
 
 test("parseLines accepts a line record", () => {
-  const result = parseLines([sampleLine]);
-  assert.deepEqual(result, [sampleLine]);
+  assert.deepEqual(parseLines([sampleLine]), [sampleLine]);
 });
 
 test("parseStations rejects a missing required field with its path", () => {
   const badStation = { ...sampleComplex.stations[0], name: undefined };
   const badComplex = { ...sampleComplex, stations: [badStation] };
-  assert.throws(
+  expectDataError(
     () => parseStations([badComplex]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/stations[0].stations[0].name: expected a string");
-      return true;
-    },
+    "/api/stations[0].stations[0].name: expected a string",
   );
 });
 
 test("parseStations rejects a missing groupId with its path", () => {
   const badComplex = { ...sampleComplex, groupId: undefined };
-  assert.throws(
-    () => parseStations([badComplex]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/stations[0].groupId: expected a string");
-      return true;
-    },
-  );
+  expectDataError(() => parseStations([badComplex]), "/api/stations[0].groupId: expected a string");
 });
 
 test("parseRoutes rejects a missing required field with its path", () => {
   const badRoute = { ...sampleRoute, color: undefined };
-  assert.throws(
-    () => parseRoutes([badRoute]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/routes[0].color: expected a string");
-      return true;
-    },
-  );
+  expectDataError(() => parseRoutes([badRoute]), "/api/routes[0].color: expected a string");
 });
 
 test("parseTrains rejects a missing required field with its path", () => {
@@ -183,58 +166,30 @@ test("parseTrains rejects a missing required field with its path", () => {
     ...sampleTrain,
     previousStop: { ...sampleTrain.previousStop, scheduledDeparture: undefined },
   };
-  assert.throws(
+  expectDataError(
     () => parseTrains([badTrain]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        "/api/trains[0].previousStop.scheduledDeparture: expected a string",
-      );
-      return true;
-    },
+    "/api/trains[0].previousStop.scheduledDeparture: expected a string",
   );
 });
 
 test("parseStatus rejects a missing required field with its path", () => {
   const badFeed = { ...sampleStatus.feeds[0], stale: undefined };
   const badStatus = { ...sampleStatus, feeds: [badFeed] };
-  assert.throws(
-    () => parseStatus(badStatus),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/status.feeds[0].stale: expected a boolean");
-      return true;
-    },
-  );
+  expectDataError(() => parseStatus(badStatus), "/api/status.feeds[0].stale: expected a boolean");
 });
 
 test("parseArrivals rejects a missing required field with its path", () => {
   const badArrival = { ...sampleArrivals.arrivals[0], platformId: undefined };
   const badArrivals = { ...sampleArrivals, arrivals: [badArrival] };
-  assert.throws(
+  expectDataError(
     () => parseArrivals(badArrivals, "/api/stations/611/arrivals"),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        "/api/stations/611/arrivals.arrivals[0].platformId: expected a string",
-      );
-      return true;
-    },
+    "/api/stations/611/arrivals.arrivals[0].platformId: expected a string",
   );
 });
 
 test("parseLines rejects a bad stop ID with its path", () => {
   const badLine = { routeId: "L", paths: [["L01", 42]] };
-  assert.throws(
-    () => parseLines([badLine]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/lines[0].paths[0][1]: expected a string");
-      return true;
-    },
-  );
+  expectDataError(() => parseLines([badLine]), "/api/lines[0].paths[0][1]: expected a string");
 });
 
 test("parseStations allows null platform labels", () => {
@@ -308,59 +263,34 @@ test("parseArrivals allows null directionLabel, lastStationId, and delaySeconds"
 test("parseArrivals rejects a non-string lastStationId with its path", () => {
   const badArrival = { ...sampleArrivals.arrivals[0], lastStationId: 142 };
   const badArrivals = { ...sampleArrivals, arrivals: [badArrival] };
-  assert.throws(
+  expectDataError(
     () => parseArrivals(badArrivals, "/api/stations/611/arrivals"),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        "/api/stations/611/arrivals.arrivals[0].lastStationId: expected a string or null",
-      );
-      return true;
-    },
+    "/api/stations/611/arrivals.arrivals[0].lastStationId: expected a string or null",
   );
 });
 
 test("parseTrains rejects an unknown direction", () => {
   const badTrain = { ...sampleTrain, direction: "EAST" };
-  assert.throws(
+  expectDataError(
     () => parseTrains([badTrain]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, '/api/trains[0].direction: expected "NORTH" or "SOUTH"');
-      return true;
-    },
+    '/api/trains[0].direction: expected "NORTH" or "SOUTH"',
   );
 });
 
 test("parseTrains rejects an unknown train status", () => {
   const badTrain = { ...sampleTrain, status: "DEPARTED" };
-  assert.throws(
+  expectDataError(
     () => parseTrains([badTrain]),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        '/api/trains[0].status: expected "STOPPED_AT", "INCOMING_AT", or "IN_TRANSIT_TO"',
-      );
-      return true;
-    },
+    '/api/trains[0].status: expected "STOPPED_AT", "INCOMING_AT", or "IN_TRANSIT_TO"',
   );
 });
 
 test("parseArrivals rejects an unknown time source", () => {
   const badArrival = { ...sampleArrivals.arrivals[0], source: "ESTIMATED" };
   const badArrivals = { ...sampleArrivals, arrivals: [badArrival] };
-  assert.throws(
+  expectDataError(
     () => parseArrivals(badArrivals, "/api/stations/611/arrivals"),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        '/api/stations/611/arrivals.arrivals[0].source: expected "SCHEDULED", "LIVE", or "UNASSIGNED"',
-      );
-      return true;
-    },
+    '/api/stations/611/arrivals.arrivals[0].source: expected "SCHEDULED", "LIVE", or "UNASSIGNED"',
   );
 });
 
@@ -456,19 +386,18 @@ const sampleTripPlan = {
 };
 
 test("parsePlaces accepts a places record", () => {
-  const result = parsePlaces(samplePlaces, "/api/places?q=Bryant+Park");
-  assert.deepEqual(result, samplePlaces);
+  assert.deepEqual(parsePlaces(samplePlaces, "/api/places?q=Bryant+Park"), samplePlaces);
 });
 
 test("parsePlaces accepts an empty places list", () => {
-  const emptyPlaces = { places: [] };
-  const result = parsePlaces(emptyPlaces);
-  assert.deepEqual(result, emptyPlaces);
+  assert.deepEqual(parsePlaces({ places: [] }), { places: [] });
 });
 
 test("parseTrips accepts a trip plan with walk and ride legs", () => {
-  const result = parseTrips(sampleTripPlan, "/api/trips?from=40.753596%2C-73.983233&to=601");
-  assert.deepEqual(result, sampleTripPlan);
+  assert.deepEqual(
+    parseTrips(sampleTripPlan, "/api/trips?from=40.753596%2C-73.983233&to=601"),
+    sampleTripPlan,
+  );
 });
 
 test("parseTrips allows null longestWait and null wait stationName", () => {
@@ -494,27 +423,17 @@ test("parseTrips allows null longestWait and null wait stationName", () => {
 
 test("parsePlaces rejects a missing required field with its path", () => {
   const badPlace = { ...samplePlaces.places[0], label: undefined };
-  const badPlaces = { places: [badPlace] };
-  assert.throws(
-    () => parsePlaces(badPlaces),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/places.places[0].label: expected a string");
-      return true;
-    },
+  expectDataError(
+    () => parsePlaces({ places: [badPlace] }),
+    "/api/places.places[0].label: expected a string",
   );
 });
 
 test("parsePlaces rejects a wrong field type with its path", () => {
   const badPlace = { ...samplePlaces.places[0], latitude: "40.753596" };
-  const badPlaces = { places: [badPlace] };
-  assert.throws(
-    () => parsePlaces(badPlaces),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/places.places[0].latitude: expected a number");
-      return true;
-    },
+  expectDataError(
+    () => parsePlaces({ places: [badPlace] }),
+    "/api/places.places[0].latitude: expected a number",
   );
 });
 
@@ -526,33 +445,17 @@ test("parseTrips rejects a missing required field with its path", () => {
     ...sampleTripPlan.journeys[0],
     legs: [sampleTripPlan.journeys[0].legs[0], badRideLeg],
   };
-  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
-  assert.throws(
-    () => parseTrips(badPlan),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        "/api/trips.journeys[0].legs[1].stops[0].time: expected a string",
-      );
-      return true;
-    },
+  expectDataError(
+    () => parseTrips({ ...sampleTripPlan, journeys: [badJourney] }),
+    "/api/trips.journeys[0].legs[1].stops[0].time: expected a string",
   );
 });
 
 test("parseTrips rejects a wrong field type with its path", () => {
   const badJourney = { ...sampleTripPlan.journeys[0], rides: "1" };
-  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
-  assert.throws(
-    () => parseTrips(badPlan, "/api/trips?from=611&to=601"),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(
-        error.message,
-        "/api/trips?from=611&to=601.journeys[0].rides: expected a number",
-      );
-      return true;
-    },
+  expectDataError(
+    () => parseTrips({ ...sampleTripPlan, journeys: [badJourney] }, "/api/trips?from=611&to=601"),
+    "/api/trips?from=611&to=601.journeys[0].rides: expected a number",
   );
 });
 
@@ -562,26 +465,16 @@ test("parseTrips rejects an unknown leg type", () => {
     ...sampleTripPlan.journeys[0],
     legs: [badLeg, sampleTripPlan.journeys[0].legs[1]],
   };
-  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
-  assert.throws(
-    () => parseTrips(badPlan),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, '/api/trips.journeys[0].legs[0].type: expected "WALK" or "RIDE"');
-      return true;
-    },
+  expectDataError(
+    () => parseTrips({ ...sampleTripPlan, journeys: [badJourney] }),
+    '/api/trips.journeys[0].legs[0].type: expected "WALK" or "RIDE"',
   );
 });
 
 test("parseTrips rejects a missing longestWait", () => {
   const badJourney = { ...sampleTripPlan.journeys[0], longestWait: undefined };
-  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
-  assert.throws(
-    () => parseTrips(badPlan),
-    (error: unknown) => {
-      assert.ok(error instanceof ApiDataError);
-      assert.equal(error.message, "/api/trips.journeys[0].longestWait: expected an object");
-      return true;
-    },
+  expectDataError(
+    () => parseTrips({ ...sampleTripPlan, journeys: [badJourney] }),
+    "/api/trips.journeys[0].longestWait: expected an object",
   );
 });
