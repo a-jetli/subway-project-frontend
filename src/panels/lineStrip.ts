@@ -212,38 +212,40 @@ function placeBranches(mainRun: string[], branchList: string[][], graph: Graph):
   return order;
 }
 
-type RowSpan = { branch: string[]; firstRow: number; lastRow: number };
+export type IndexSpan = { first: number; last: number };
 
-// The rows a branch's lane is busy over, including the track that joins it to its neighbors.
-function branchSpan(branch: string[], rowOf: Map<string, number>, graph: Graph): RowSpan {
-  let firstRow = Infinity;
-  let lastRow = -Infinity;
+// The positions a branch's lane is busy over, including the track that joins it to its neighbors.
+export function branchSpan(branch: string[], indexOf: Map<string, number>, graph: Graph): IndexSpan {
+  let first = Infinity;
+  let last = -Infinity;
   const touched = [...branch, ...graph.previous.get(branch[0])!, ...graph.next.get(branch[branch.length - 1])!];
   for (const stationId of touched) {
-    const row = rowOf.get(stationId)!;
-    firstRow = Math.min(firstRow, row);
-    lastRow = Math.max(lastRow, row);
+    const index = indexOf.get(stationId)!;
+    first = Math.min(first, index);
+    last = Math.max(last, index);
   }
-  return { branch, firstRow, lastRow };
+  return { first, last };
 }
+
+type BranchSpan = { branch: string[]; span: IndexSpan };
 
 // Gives each branch the lowest lane not already busy over its rows. Lane 0 is the main run.
 function assignLanes(branchList: string[][], rowOf: Map<string, number>, graph: Graph): Map<string, number> {
-  const spans: RowSpan[] = [];
+  const spans: BranchSpan[] = [];
   for (const branch of branchList) {
-    spans.push(branchSpan(branch, rowOf, graph));
+    spans.push({ branch, span: branchSpan(branch, rowOf, graph) });
   }
-  spans.sort((a, b) => a.firstRow - b.firstRow);
+  spans.sort((a, b) => a.span.first - b.span.first);
 
   const laneOf = new Map<string, number>();
   const laneBusyUntil: number[] = [Infinity];
-  for (const span of spans) {
+  for (const { branch, span } of spans) {
     let lane = 1;
-    while (lane < laneBusyUntil.length && laneBusyUntil[lane] >= span.firstRow) {
+    while (lane < laneBusyUntil.length && laneBusyUntil[lane] >= span.first) {
       lane += 1;
     }
-    laneBusyUntil[lane] = span.lastRow;
-    for (const stationId of span.branch) {
+    laneBusyUntil[lane] = span.last;
+    for (const stationId of branch) {
       laneOf.set(stationId, lane);
     }
   }
@@ -284,7 +286,7 @@ export function stripLayout(line: Line): StripLayout {
 // Where a train sits on the strip. Row and lane can be fractional: a moving train sits
 // between two rows at its estimated progress. Northbound trains use the left track and
 // point up, toward the first row; southbound trains use the right track and point down.
-export type StripTrainSpot = { row: number; lane: number; side: "left" | "right"; moving: boolean };
+export type StripTrainSpot = { row: number; lane: number; side: "left" | "right" };
 
 export function stripRowsByStation(layout: StripLayout): Map<string, number> {
   const rowOf = new Map<string, number>();
@@ -332,12 +334,12 @@ export function stripTrainSpot(train: Train, layout: StripLayout, rowOf: Map<str
       const toLane = layout.rows[toRow].lane;
       const row = fromRow + (toRow - fromRow) * estimate.progress;
       const lane = laneAtRow(fromRow, fromLane, toRow, toLane, row);
-      return { row, lane, side, moving: true };
+      return { row, lane, side };
     }
   }
   const row = rowOf.get(stationIdForStop(train.stopId));
   if (row === undefined) {
     return null;
   }
-  return { row, lane: layout.rows[row].lane, side, moving: false };
+  return { row, lane: layout.rows[row].lane, side };
 }

@@ -54,6 +54,15 @@ const DISPLAY_LABELS: Record<string, string> = {
   SI: "SIR",
 };
 
+// Express variants like "6X" or "FX" belong to their single-character parent route ("6", "F").
+export function expressParentRouteId(routeId: string): string | null {
+  const normalized = routeId.toUpperCase();
+  if (normalized.length === 2 && normalized.endsWith("X")) {
+    return normalized.slice(0, 1);
+  }
+  return null;
+}
+
 export function lineColor(routeId: string): string {
   const normalized = routeId.trim().toUpperCase();
   const exact = LINE_COLORS[normalized];
@@ -62,8 +71,8 @@ export function lineColor(routeId: string): string {
   }
 
   // Unknown express variants (such as "5X") inherit their parent line's color.
-  if (normalized.length === 2 && normalized.endsWith("X")) {
-    const parentId = normalized.slice(0, 1);
+  const parentId = expressParentRouteId(normalized);
+  if (parentId !== null) {
     const parentColor = LINE_COLORS[parentId];
     if (parentColor !== undefined) {
       return parentColor;

@@ -1,30 +1,27 @@
 import { memo, useMemo } from "react";
 import type { MouseEvent } from "react";
-import type { Complex, Line, Track, Train } from "../api/types.ts";
+import type { Line, Track, Train } from "../api/types.ts";
 import { curveLookup } from "./trackCurves.ts";
 import type { TrackCurves } from "./trackCurves.ts";
 import { toWorld } from "./webMercator.ts";
 import { assignLanes } from "./lanes.ts";
-import type { RouteLanes } from "./lanes.ts";
-import { colorFamilies } from "./families.ts";
 import type { ColorFamily } from "./families.ts";
 import { buildLaneGeometry, buildRouteGeometry, geometryPath, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
 import type { HitSegment } from "./subwayGeometry.ts";
-import { stationPositions } from "./subwayData.ts";
 import { localPoint } from "./localCoordinates.ts";
 import { mapSizes } from "./mapSizes.ts";
 import type { MapSizes } from "./mapSizes.ts";
 import { labelOffset, mapLabelName, nearestStation, placeLabels, stationHitRadius, visibleStations } from "./stationLabels.ts";
 import type { Label, MapStation } from "./stationLabels.ts";
 import type { Point } from "./webMercator.ts";
+import type { FamilyLanes } from "../trains/trainPlacement.ts";
 import { TrainLayer } from "./TrainLayer.tsx";
 import "./SubwayLayer.css";
 
 type SubwayLayerProps = {
-  lines: Line[];
+  families: ColorFamily[];
   // Real track curves; until they load (or if the request fails) lines run straight between stations.
   tracks?: Track[];
-  complexes: Complex[];
   // Every station as the map draws it (stationLabels.mapStations), built once in App.
   stations: MapStation[];
   // The camera scale of the current quarter-zoom step. Every size here is drawn for it.
@@ -52,7 +49,6 @@ const HOVER_DIM_OPACITY = 0.45;
 // so a 2px line is still easy to hit.
 const LINE_HIT_WIDTH = 18;
 
-type FamilyRoute = { family: ColorFamily; route: RouteLanes };
 type FamilyPath = { family: ColorFamily; d: string; hitSegments: HitSegment[] };
 type ActivePath = { family: ColorFamily; d: string };
 
@@ -69,14 +65,14 @@ function endedADrag(event: MouseEvent<SVGGraphicsElement>): boolean {
   return event.currentTarget.ownerSVGElement?.dataset.mapMoved === "true";
 }
 
-function useLocalPositions(complexes: Complex[]): Map<string, Point> {
+function useLocalPositions(stations: MapStation[]): Map<string, Point> {
   return useMemo(() => {
     const local = new Map<string, Point>();
-    for (const [stationId, point] of stationPositions(complexes)) {
-      local.set(stationId, localPoint(point));
+    for (const station of stations) {
+      local.set(station.stationId, station.point);
     }
     return local;
-  }, [complexes]);
+  }, [stations]);
 }
 
 // A shared empty list, so a missing tracks prop doesn't rebuild the curves every render.
@@ -99,28 +95,27 @@ function useLocalCurves(tracks: Track[]): TrackCurves<Point> {
   }, [tracks]);
 }
 
-function useFamilyRoutes(lines: Line[], positions: Map<string, Point>): FamilyRoute[] {
+function useFamilyRoutes(families: ColorFamily[], positions: Map<string, Point>): FamilyLanes[] {
   return useMemo(() => {
     if (positions.size === 0) {
       return [];
     }
-    const families = colorFamilies(lines);
     const familyLines: Line[] = [];
     const familiesByKey = new Map<string, ColorFamily>();
     for (const family of families) {
       familyLines.push(family.line);
       familiesByKey.set(family.key, family);
     }
-    const result: FamilyRoute[] = [];
+    const result: FamilyLanes[] = [];
     for (const route of assignLanes(familyLines, positions).routes) {
       result.push({ family: familiesByKey.get(route.routeId)!, route });
     }
     return result;
-  }, [lines, positions]);
+  }, [families, positions]);
 }
 
 function familyPaths(
-  routes: FamilyRoute[],
+  routes: FamilyLanes[],
   positions: Map<string, Point>,
   curves: TrackCurves<Point>,
   gap: number,
@@ -134,7 +129,7 @@ function familyPaths(
 }
 
 function activeFamilyPaths(
-  routes: FamilyRoute[],
+  routes: FamilyLanes[],
   positions: Map<string, Point>,
   curves: TrackCurves<Point>,
   gap: number,
@@ -317,12 +312,12 @@ function StopRing({ stationId, positions, sizes, scale }: StopRingProps) {
 }
 
 export const SubwayLayer = memo(function SubwayLayer({
-  lines, tracks = NO_TRACKS, complexes, stations, scale, focusedRouteId, hoveredRouteId, onFocusLine, onHoverLine, onSelectGroup,
+  families, tracks = NO_TRACKS, stations, scale, focusedRouteId, hoveredRouteId, onFocusLine, onHoverLine, onSelectGroup,
   trains = NO_TRAINS, isStale = false, selectedTripId = null, onSelectTrain = ignoreTrainSelect, markedStationId = null, dimmed = false,
 }: SubwayLayerProps) {
-  const positions = useLocalPositions(complexes);
+  const positions = useLocalPositions(stations);
   const curves = useLocalCurves(tracks);
-  const routes = useFamilyRoutes(lines, positions);
+  const routes = useFamilyRoutes(families, positions);
   const sizes = useMemo(() => mapSizes(scale), [scale]);
   const activeSizes = useMemo(() => mapSizes(scale, focusedRouteId !== null), [scale, focusedRouteId]);
   const laneGap = sizes.laneGap / scale;

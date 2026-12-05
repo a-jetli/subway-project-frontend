@@ -3,6 +3,7 @@ import test from "node:test";
 import { mapLabelName, isLabelVisible, mapStations, nearestStation, placeLabels, junctionComplexIds, visibleComplexes, visibleStations } from "./stationLabels.ts";
 import type { MapStation } from "./stationLabels.ts";
 import type { Complex } from "../api/types.ts";
+import { colorFamilies } from "./families.ts";
 import { localPoint } from "./localCoordinates.ts";
 import { toWorld } from "./webMercator.ts";
 
@@ -111,11 +112,11 @@ test("shared trunks are not junctions until the families split", () => {
   for (const id of ["a", "b", "c", "d"]) {
     complexes.push({ complexId: id, groupId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], stations: [{ stationId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], northLabel: null, southLabel: null }] });
   }
-  const junctions = junctionComplexIds([
+  const junctions = junctionComplexIds(colorFamilies([
     { routeId: "A", paths: [["a", "b", "c"]] },
     { routeId: "B", paths: [["a", "b", "d"]] },
     { routeId: "Q", paths: [["a", "b", "c"]] },
-  ], complexes);
+  ]), complexes);
   assert.equal(junctions.has("a"), false);
   assert.equal(junctions.has("b"), true);
 });

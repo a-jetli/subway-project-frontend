@@ -108,6 +108,16 @@ function MainSearch({
     setIsEditing(true);
   }
 
+  function pickStation(groupId: string) {
+    setIsEditing(false);
+    onSelectGroup(groupId);
+  }
+
+  function pickPlace(place: Place) {
+    setIsEditing(false);
+    onPickPlace(place);
+  }
+
   function clearAll() {
     setQuery("");
     onClear();
@@ -125,8 +135,8 @@ function MainSearch({
         autoFocus={false}
         goLabel={null}
         onQueryChange={changeQuery}
-        onPickStation={onSelectGroup}
-        onPickPlace={onPickPlace}
+        onPickStation={pickStation}
+        onPickPlace={pickPlace}
         onClear={onClear}
         onEscape={clearAll}
       />

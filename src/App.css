@@ -58,7 +58,7 @@
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: calc(var(--credit-height, 26px) + 14px);
+  bottom: calc(var(--credit-height, 28px) + 14px);
   display: flex;
   z-index: 15;
   pointer-events: none;
@@ -87,7 +87,7 @@
     top: auto;
     left: 10px;
     right: 10px;
-    bottom: calc(var(--credit-height, 26px) + 14px);
+    bottom: calc(var(--credit-height, 28px) + 14px);
     width: auto;
     height: auto;
     max-height: 48vh;

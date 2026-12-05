@@ -166,7 +166,6 @@ const StripTracks = memo(function StripTracks({ layout, color }: StripTracksProp
 type StripRowsProps = {
   routeId: string;
   layout: StripLayout;
-  width: number;
   stationsById: Map<string, StationInfo>;
   selectedRow: number | null;
   onSelectRow: (row: number) => void;
@@ -175,7 +174,7 @@ type StripRowsProps = {
 // memo: station rows only change when the line, station data, or selected row changes,
 // not on every 1-second clock tick.
 const StripRows = memo(function StripRows({
-  routeId, layout, width, stationsById, selectedRow, onSelectRow,
+  routeId, layout, stationsById, selectedRow, onSelectRow,
 }: StripRowsProps) {
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -259,7 +258,6 @@ export function LineStrip({
     <StripRows
       routeId={routeId}
       layout={layout}
-      width={width}
       stationsById={stationsById}
       selectedRow={selectedRow}
       onSelectRow={onSelectRow}

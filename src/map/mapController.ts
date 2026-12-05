@@ -1,3 +1,4 @@
+import { PHONE_MAX_WIDTH } from "../config.ts";
 import {
   CITY_BOUNDS,
   FLIGHT_DURATION,
@@ -61,7 +62,7 @@ export function createMapController(options: ControllerOptions): MapController {
   const pointers = new Map<number, Pointer>();
 
   function padding(): number {
-    return size.width < 700 ? 14 : 56;
+    return size.width < PHONE_MAX_WIDTH ? 14 : 56;
   }
 
   function limits() {

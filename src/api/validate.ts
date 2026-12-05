@@ -137,15 +137,17 @@ function readStation(value: unknown, path: string): Station {
 
 function readComplex(value: unknown, path: string): Complex {
   const record = readObject(value, path);
-  return {
-    complexId: readString(record.complexId, `${path}.complexId`),
-    groupId: readString(record.groupId, `${path}.groupId`),
-    name: readString(record.name, `${path}.name`),
-    latitude: readNumber(record.latitude, `${path}.latitude`),
-    longitude: readNumber(record.longitude, `${path}.longitude`),
-    routeIds: readStringList(record.routeIds, `${path}.routeIds`),
-    stations: readArray(record.stations, `${path}.stations`, readStation),
-  };
+  const complexId = readString(record.complexId, `${path}.complexId`);
+  const groupId = readString(record.groupId, `${path}.groupId`);
+  const name = readString(record.name, `${path}.name`);
+  const latitude = readNumber(record.latitude, `${path}.latitude`);
+  const longitude = readNumber(record.longitude, `${path}.longitude`);
+  const routeIds = readStringList(record.routeIds, `${path}.routeIds`);
+  const stations = readArray(record.stations, `${path}.stations`, readStation);
+  if (stations.length === 0) {
+    throw new ApiDataError(`${path}.stations`, "at least one station");
+  }
+  return { complexId, groupId, name, latitude, longitude, routeIds, stations };
 }
 
 function readRoute(value: unknown, path: string): Route {

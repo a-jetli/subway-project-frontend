@@ -14,7 +14,6 @@ function placement(layout: SliderLayout): string[] {
 test("a branch runs beside the main line from the stop where it splits", () => {
   const layout = sliderLayout({ routeId: "X", paths: [["a", "b", "c", "d", "e"], ["a", "b", "x", "y"]] });
   assert.deepEqual(placement(layout), ["a@0,0", "b@1,0", "c@2,0", "d@3,0", "e@4,0", "x@2,-1", "y@3,-1"]);
-  assert.equal(layout.columnCount, 5);
 });
 
 test("a branch that merges in ends right before the shared stop", () => {
@@ -84,20 +83,20 @@ test("a route that detours keeps its gap in columns, and snapping picks the clos
 test("a train between two stops sits that far along, on its direction's side", () => {
   const layout = sliderLayout({ routeId: "X", paths: [["a", "b", "c", "d", "e"]] });
   const spot = sliderTrainSpot(layout, { kind: "between", fromStationId: "c", toStationId: "b", progress: 0.25 }, "NORTH");
-  assert.deepEqual(spot, { column: 1.75, lane: 0, side: "before", moving: true });
+  assert.deepEqual(spot, { column: 1.75, lane: 0, side: "before" });
 });
 
 test("a stopped train sits on its stop, and an unknown stop places nothing", () => {
   const layout = sliderLayout({ routeId: "X", paths: [["a", "b", "c", "d", "e"], ["a", "b", "x", "y"]] });
   const stopped = sliderTrainSpot(layout, { kind: "stopped", stationId: "y", progress: 0 }, "SOUTH");
-  assert.deepEqual(stopped, { column: 3, lane: -1, side: "after", moving: false });
+  assert.deepEqual(stopped, { column: 3, lane: -1, side: "after" });
   assert.equal(sliderTrainSpot(layout, { kind: "unknown", stationId: "nowhere" }, "SOUTH"), null);
 });
 
 test("a train leaving the main line follows the bend into its prong", () => {
   const layout = sliderLayout({ routeId: "X", paths: [["a", "b", "c", "d", "e"], ["a", "b", "x", "y"]] });
   const halfway = sliderTrainSpot(layout, { kind: "between", fromStationId: "b", toStationId: "x", progress: 0.5 }, "SOUTH");
-  assert.deepEqual(halfway, { column: 1.5, lane: -0.5, side: "after", moving: true });
+  assert.deepEqual(halfway, { column: 1.5, lane: -0.5, side: "after" });
   const onProng = sliderTrainSpot(layout, { kind: "between", fromStationId: "x", toStationId: "y", progress: 0.5 }, "SOUTH");
   assert.equal(onProng?.lane, -1);
 });

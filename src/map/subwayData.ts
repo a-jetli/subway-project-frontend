@@ -1,16 +1,5 @@
 import type { Complex, Line } from "../api/types.ts";
-import { toWorld } from "./webMercator.ts";
-import type { Bounds, Coordinates, Point } from "./webMercator.ts";
-
-export function stationPositions(complexes: Complex[]): Map<string, Point> {
-  const positions = new Map<string, Point>();
-  for (const complex of complexes) {
-    for (const station of complex.stations) {
-      positions.set(station.stationId, toWorld(station));
-    }
-  }
-  return positions;
-}
+import type { Bounds, Coordinates } from "./webMercator.ts";
 
 export function coordinateBounds(coordinates: Coordinates[]): Bounds | null {
   if (coordinates.length === 0) {

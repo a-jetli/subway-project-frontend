@@ -33,7 +33,7 @@
   pointer-events: none;
 }
 
-/* One white surface holds the zoom buttons, the feed clock, and the help button. The stale note
+/* One espresso panel holds the zoom buttons, the feed clock, and the help button. The stale note
    is absolutely placed above it so the row keeps one height for App's measuring. */
 .map-view__bottom-left {
   position: relative;

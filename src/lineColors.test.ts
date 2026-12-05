@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { UNKNOWN_LINE_COLOR, lineColor, lineLabel } from "./lineColors.ts";
+import { UNKNOWN_LINE_COLOR, expressParentRouteId, lineColor, lineLabel } from "./lineColors.ts";
 
 test("lineColor returns our decided palette for every trunk family", () => {
   assert.equal(lineColor("1"), "#FF7264");
@@ -33,6 +33,14 @@ test("SI displays as SIR and ordinary routes keep their short name", () => {
   assert.equal(lineLabel("SI"), "SIR");
   assert.equal(lineLabel("6X"), "6X");
   assert.equal(lineLabel("A"), "A");
+});
+
+test("expressParentRouteId finds the parent of two-letter express IDs only", () => {
+  assert.equal(expressParentRouteId("6X"), "6");
+  assert.equal(expressParentRouteId("fx"), "F");
+  assert.equal(expressParentRouteId("6"), null);
+  assert.equal(expressParentRouteId("X"), null);
+  assert.equal(expressParentRouteId("FS"), null);
 });
 
 test("unknown route IDs fall back to neutral grey", () => {

@@ -11,6 +11,7 @@ import {
   fetchTrips,
 } from "./api/client.ts";
 import type { Complex, Journey, Line, Place, Route, Status, Track, Train, TripPlan, TripPoint } from "./api/types.ts";
+import { PHONE_MAX_WIDTH } from "./config.ts";
 import { curveLookup } from "./map/trackCurves.ts";
 import { mapSizes } from "./map/mapSizes.ts";
 import { FeedStatusCard } from "./panels/FeedStatusCard.tsx";
@@ -44,14 +45,12 @@ import { StationButtons } from "./map/StationButtons.tsx";
 import { SubwayLayer } from "./map/SubwayLayer.tsx";
 import { TripLayer } from "./map/TripLayer.tsx";
 import { PlaceTag } from "./map/PlaceTag.tsx";
+import { colorFamilies } from "./map/families.ts";
 import { coordinateBounds, routeBounds } from "./map/subwayData.ts";
 import { junctionComplexIds, mapStations } from "./map/stationLabels.ts";
 import type { Coordinates } from "./map/webMercator.ts";
 import { distinctRouteIds } from "./panels/stationSearch.ts";
 import "./App.css";
-
-// Matches the 699px phone breakpoint in the CSS.
-const PHONE_MAX_WIDTH = 700;
 
 // Camera moves for the stop slider (design.md, Interactions) and a tapped train. Each keeps
 // the current zoom unless it is further out than these camera scales.
@@ -573,7 +572,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener("resize", measurePanels);
     };
-  }, [selectedGroupId, focusedRouteId, focusedLayout, selectedTripId]);
+  }, [selectedGroupId, focusedRouteId, focusedLayout, focusedSlider, selectedTripId, isPhone]);
 
   // The camera moves when a station or line is picked, not when a sheet closes, so going
   // back to a line leaves the map where the rider was looking.
@@ -776,8 +775,8 @@ export default function App() {
     }
   }, [focusedRouteId, stationsById]);
 
-  // These three keep one function per stationsById or layout, so the memo-wrapped line strip
-  // and stop slider skip the 1-second clock re-render.
+  // Keeping selectStop and selectStripRow stable per stationsById or layout lets the
+  // memo-wrapped StripRows inside LineStrip skip the 1-second clock re-render.
   const selectStop = useCallback((stationId: string) => {
     setSelectedStopId(stationId);
     const coordinates = stationCoordinates(stationId, stationsById);
@@ -816,9 +815,10 @@ export default function App() {
     () => buildLineRows(routes, lines, stations, trains, trainsLoaded),
     [routes, lines, stations, trains, trainsLoaded],
   );
+  const families = useMemo(() => colorFamilies(lines), [lines]);
   const mapStationList = useMemo(
-    () => mapStations(stations, junctionComplexIds(lines, stations)),
-    [stations, lines],
+    () => mapStations(stations, junctionComplexIds(families, stations)),
+    [stations, families],
   );
   // What the search panel's card shows, with its Route button: the found place, else the station
   // whose board is open. Memoized so the card's effects see a new value only on a real change.
@@ -966,9 +966,8 @@ export default function App() {
               scale={scale}
               trains={trains}
               isStale={isStale}
-              lines={lines}
+              families={families}
               tracks={tracks}
-              complexes={stations}
               stations={mapStationList}
               focusedRouteId={focusedRouteId}
               hoveredRouteId={hoveredRouteId}

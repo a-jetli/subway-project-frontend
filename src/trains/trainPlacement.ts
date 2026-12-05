@@ -4,7 +4,7 @@ import type { LanePathSegment, RouteLanes } from "../map/lanes.ts";
 import { laneSideOffset } from "../map/subwayGeometry.ts";
 import { TRACK_BUNDLES, bundledSegment } from "../map/trackBundles.ts";
 import type { TrackBundle } from "../map/trackBundles.ts";
-import { offsetPolyline, pointAlong, trackPoints, unitVector } from "../map/trackCurves.ts";
+import { offsetPolyline, trackPoints, unitVector } from "../map/trackCurves.ts";
 import type { TrackCurves } from "../map/trackCurves.ts";
 import type { Point } from "../map/webMercator.ts";
 import type { Train } from "../api/types.ts";
@@ -40,29 +40,6 @@ export function laneLookup(familyLanes: FamilyLanes[]): LaneLookup {
     }
   }
   return lookup;
-}
-
-export function pointOnLane(
-  estimate: PositionEstimate,
-  routeId: string,
-  lookup: LaneLookup,
-  positions: ReadonlyMap<string, Point>,
-  curves: TrackCurves<Point>,
-  gap: number,
-  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
-): TrainSpot | null {
-  if (estimate.kind !== "between") {
-    const station = positions.get(estimate.stationId);
-    if (station === undefined) {
-      return null;
-    }
-    return { point: station, direction: null };
-  }
-  const path = lanePath(estimate.fromStationId, estimate.toStationId, routeId, lookup, positions, curves, gap, bundles);
-  if (path === null) {
-    return null;
-  }
-  return pointAlong(path, estimate.progress);
 }
 
 // The lane a route's train rides between two stations, from the first toward the second.

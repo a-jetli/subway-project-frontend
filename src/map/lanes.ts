@@ -1,4 +1,5 @@
 import type { Line } from "../api/types.ts";
+import { trackKey } from "./families.ts";
 import { unitVector } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 
@@ -54,15 +55,6 @@ type TrackNetwork = {
   continuations: Set<string>;
 };
 
-function segmentKey(firstStationId: string, secondStationId: string): string {
-  const stationIds = [firstStationId, secondStationId].sort();
-  return JSON.stringify(stationIds);
-}
-
-function continuationKey(firstKey: string, secondKey: string): string {
-  return JSON.stringify([firstKey, secondKey].sort());
-}
-
 function collectSegments(lines: Line[]): TrackNetwork {
   const segments = new Map<string, TrackSegment>();
   const continuations = new Set<string>();
@@ -73,9 +65,9 @@ function collectSegments(lines: Line[]): TrackNetwork {
         const firstStationId = path[index - 1];
         const secondStationId = path[index];
         if (firstStationId === secondStationId) continue;
-        const key = segmentKey(firstStationId, secondStationId);
+        const key = trackKey(firstStationId, secondStationId);
         if (previousKey !== null && previousKey !== key) {
-          continuations.add(continuationKey(previousKey, key));
+          continuations.add(trackKey(previousKey, key));
         }
         previousKey = key;
         let segment = segments.get(key);
@@ -109,7 +101,7 @@ function otherStation(segment: TrackSegment, stationId: string): string {
 
 function continuesStretch(neighbors: TrackSegment[], continuations: Set<string>): boolean {
   if (neighbors.length !== 2) return false;
-  const key = continuationKey(neighbors[0].key, neighbors[1].key);
+  const key = trackKey(neighbors[0].key, neighbors[1].key);
   return continuations.has(key);
 }
 
@@ -255,7 +247,7 @@ function routePaths(line: Line, segments: Map<string, LaneSegment>): RouteLanes 
       const fromStationId = stationIds[index - 1];
       const toStationId = stationIds[index];
       if (fromStationId === toStationId) continue;
-      const key = segmentKey(fromStationId, toStationId);
+      const key = trackKey(fromStationId, toStationId);
       if (visited.has(key)) {
         if (path.length > 0) paths.push(path);
         path = [];

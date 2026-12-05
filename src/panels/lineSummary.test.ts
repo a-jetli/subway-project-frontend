@@ -79,10 +79,8 @@ test("buildLineRows combines routes, lines, stations, and assigned train counts"
   assert.deepEqual(rows, [
     {
       routeId: "L",
-      shortName: "L",
       endpoints: "8 Av to Canarsie-Rockaway Pkwy",
       statusText: "1 train running",
-      runningCount: 1,
     },
   ]);
 });
@@ -90,10 +88,8 @@ test("buildLineRows combines routes, lines, stations, and assigned train counts"
 test("collapseExpressRows folds 6X, 7X, and FX into their parent line", () => {
   const rows = ["6", "6X", "7", "7X", "F", "FX", "A"].map((routeId) => ({
     routeId,
-    shortName: routeId,
     endpoints: "",
     statusText: "",
-    runningCount: 0,
   }));
 
   const collapsed = collapseExpressRows(rows);

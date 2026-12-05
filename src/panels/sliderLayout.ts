@@ -1,7 +1,7 @@
 import type { Direction, Line } from "../api/types.ts";
 import type { PositionEstimate } from "../trains/positionEstimate.ts";
-import { branches, longestRun, trackGraph } from "./lineStrip.ts";
-import type { Graph } from "./lineStrip.ts";
+import { branchSpan, branches, longestRun, trackGraph } from "./lineStrip.ts";
+import type { Graph, IndexSpan } from "./lineStrip.ts";
 
 // The stop slider's rail as a small track map (owner's sketch, 2026-12-04): the line runs
 // left to right, and where it forks, each branch runs beside it as a prong above or below,
@@ -14,7 +14,6 @@ export type SliderTrack = { fromStationId: string; toStationId: string };
 export type SliderLayout = {
   stops: SliderStop[];
   tracks: SliderTrack[];
-  columnCount: number;
   minLane: number;
   maxLane: number;
   // Lane 0's stations, first to last, for the terminal names under the rail.
@@ -81,22 +80,7 @@ function branchStartColumn(branch: string[], columnOf: Map<string, number>, grap
   return null;
 }
 
-type ColumnSpan = { first: number; last: number };
-
-// The columns a prong's lane is busy over, including the track joining it to its neighbors.
-function branchSpan(branch: string[], columnOf: Map<string, number>, graph: Graph): ColumnSpan {
-  let first = Infinity;
-  let last = -Infinity;
-  const touched = [...branch, ...graph.previous.get(branch[0])!, ...graph.next.get(branch[branch.length - 1])!];
-  for (const stationId of touched) {
-    const column = columnOf.get(stationId)!;
-    first = Math.min(first, column);
-    last = Math.max(last, column);
-  }
-  return { first, last };
-}
-
-function overlaps(span: ColumnSpan, taken: ColumnSpan[]): boolean {
+function overlaps(span: IndexSpan, taken: IndexSpan[]): boolean {
   for (const other of taken) {
     if (span.first <= other.last && other.first <= span.last) {
       return true;
@@ -105,7 +89,7 @@ function overlaps(span: ColumnSpan, taken: ColumnSpan[]): boolean {
   return false;
 }
 
-type BranchSpan = { branch: string[]; span: ColumnSpan };
+type BranchSpan = { branch: string[]; span: IndexSpan };
 
 // Prongs alternate above and below the main line from left to right, moving further out
 // only when a nearer lane is already busy over the same columns.
@@ -117,7 +101,7 @@ function branchLanes(branchList: string[][], columnOf: Map<string, number>, grap
   ordered.sort((a, b) => a.span.first - b.span.first);
 
   const laneOf = new Map<string, number>();
-  const takenByLane = new Map<number, ColumnSpan[]>();
+  const takenByLane = new Map<number, IndexSpan[]>();
   for (let index = 0; index < ordered.length; index += 1) {
     const { branch, span } = ordered[index];
     let side = -1;
@@ -156,14 +140,12 @@ export function sliderLayout(line: Line): SliderLayout {
   }
 
   const stops: SliderStop[] = [];
-  let columnCount = 0;
   let minLane = 0;
   let maxLane = 0;
   for (const stationId of graph.stationIds) {
     const column = columnOf.get(stationId)! - firstColumn;
     const lane = laneOf.get(stationId) ?? 0;
     stops.push({ stationId, column, lane });
-    columnCount = Math.max(columnCount, column + 1);
     minLane = Math.min(minLane, lane);
     maxLane = Math.max(maxLane, lane);
   }
@@ -174,7 +156,7 @@ export function sliderLayout(line: Line): SliderLayout {
       tracks.push({ fromStationId, toStationId });
     }
   }
-  return { stops, tracks, columnCount, minLane, maxLane, mainRun };
+  return { stops, tracks, minLane, maxLane, mainRun };
 }
 
 export function findStop(layout: SliderLayout, stationId: string): SliderStop | null {
@@ -288,7 +270,7 @@ export function stopInLane(layout: SliderLayout, column: number, lane: number): 
 // Where a train sits on the slider: a column (fractional while it runs between stops), the lane
 // it is in there, and which side of the rail it rides. Northbound trains ride on the "before"
 // side, heading toward column 0, matching the line strip's left track.
-export type SliderTrainSpot = { column: number; lane: number; side: "before" | "after"; moving: boolean };
+export type SliderTrainSpot = { column: number; lane: number; side: "before" | "after" };
 
 export function sliderTrainSpot(layout: SliderLayout, estimate: PositionEstimate, direction: Direction): SliderTrainSpot | null {
   let side: SliderTrainSpot["side"] = "after";
@@ -300,14 +282,14 @@ export function sliderTrainSpot(layout: SliderLayout, estimate: PositionEstimate
     const to = findStop(layout, estimate.toStationId);
     if (from !== null && to !== null) {
       const column = from.column + (to.column - from.column) * estimate.progress;
-      return { column, lane: laneAtColumn(from, to, column), side, moving: true };
+      return { column, lane: laneAtColumn(from, to, column), side };
     }
   }
   const stop = findStop(layout, stationIdOf(estimate));
   if (stop === null) {
     return null;
   }
-  return { column: stop.column, lane: stop.lane, side, moving: false };
+  return { column: stop.column, lane: stop.lane, side };
 }
 
 function stationIdOf(estimate: PositionEstimate): string {

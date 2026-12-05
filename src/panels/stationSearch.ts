@@ -1,5 +1,5 @@
 import type { Place } from "../api/types.ts";
-import { lineLabel } from "../lineColors.ts";
+import { expressParentRouteId, lineLabel } from "../lineColors.ts";
 import type { StationGroup } from "../stationGroups.ts";
 
 export type StationSearchOption = {
@@ -22,12 +22,8 @@ export function distinctRouteIds(routeIds: string[]): string[] {
   const seenLabels = new Set<string>();
   const distinct: string[] = [];
   for (const routeId of routeIds) {
-    const normalized = routeId.toUpperCase();
-    const isExpressWithParent =
-      normalized.length === 2 &&
-      normalized.endsWith("X") &&
-      present.has(normalized.slice(0, 1));
-    if (isExpressWithParent) {
+    const parentId = expressParentRouteId(routeId);
+    if (parentId !== null && present.has(parentId)) {
       continue;
     }
     const label = lineLabel(routeId);

@@ -1,11 +1,10 @@
 import type { Complex, Line, Route, Train } from "../api/types.ts";
+import { expressParentRouteId } from "../lineColors.ts";
 
 export type LineRowSummary = {
   routeId: string;
-  shortName: string;
   endpoints: string;
   statusText: string;
-  runningCount: number;
 };
 
 export type CollapsedLineItem = {
@@ -22,10 +21,8 @@ export function collapseExpressRows(rows: LineRowSummary[]): CollapsedLineItem[]
 
   const expressByParent = new Map<string, string[]>();
   for (const row of rows) {
-    const normalized = row.routeId.toUpperCase();
-    const isExpress = normalized.length === 2 && normalized.endsWith("X");
-    const parentId = normalized.slice(0, 1);
-    if (isExpress && presentIds.has(parentId)) {
+    const parentId = expressParentRouteId(row.routeId);
+    if (parentId !== null && presentIds.has(parentId)) {
       const list = expressByParent.get(parentId) ?? [];
       list.push(row.routeId);
       expressByParent.set(parentId, list);
@@ -34,13 +31,11 @@ export function collapseExpressRows(rows: LineRowSummary[]): CollapsedLineItem[]
 
   const collapsed: CollapsedLineItem[] = [];
   for (const row of rows) {
-    const normalized = row.routeId.toUpperCase();
-    const isExpress = normalized.length === 2 && normalized.endsWith("X");
-    const parentId = normalized.slice(0, 1);
-    if (isExpress && presentIds.has(parentId)) {
+    const parentId = expressParentRouteId(row.routeId);
+    if (parentId !== null && presentIds.has(parentId)) {
       continue;
     }
-    const extraRoutes = expressByParent.get(normalized) ?? [];
+    const extraRoutes = expressByParent.get(row.routeId.toUpperCase()) ?? [];
     collapsed.push({
       routeId: row.routeId,
       coveredRouteIds: [row.routeId, ...extraRoutes],
@@ -155,10 +150,8 @@ export function buildLineRows(
     const statusText = formatRunningTrains(runningCount, trainsLoaded);
     rows.push({
       routeId: route.routeId,
-      shortName: route.shortName,
       endpoints,
       statusText,
-      runningCount,
     });
   }
   return rows;

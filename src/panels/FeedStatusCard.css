@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-/* Plain warning text on a small white surface, floating just above the bottom-left row. */
+/* Plain warning text on a small espresso panel, floating just above the bottom-left row. */
 .feed-status__note {
   position: absolute;
   bottom: calc(100% + var(--space-2));

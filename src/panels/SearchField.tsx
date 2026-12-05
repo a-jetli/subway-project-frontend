@@ -73,10 +73,13 @@ export function SearchField({
     if (autoFocus) {
       inputRef.current?.focus();
     }
+  }, [autoFocus]);
+
+  useEffect(() => {
     return () => {
       requestCounterRef.current += 1;
     };
-  }, [autoFocus]);
+  }, []);
 
   function resetPlaceSearch() {
     requestCounterRef.current += 1;

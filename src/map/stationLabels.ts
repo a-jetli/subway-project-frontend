@@ -1,5 +1,5 @@
-import type { Complex, Line } from "../api/types.ts";
-import { colorFamilies } from "./families.ts";
+import type { Complex } from "../api/types.ts";
+import type { ColorFamily } from "./families.ts";
 import { lineColor } from "../lineColors.ts";
 import { localPoint } from "./localCoordinates.ts";
 import { mapSizes } from "./mapSizes.ts";
@@ -31,7 +31,7 @@ export const ALL_DOTS_SCALE = 0.04;
 export const TRANSFER_LABEL_SCALE = 0.08;
 export const ALL_LABELS_SCALE = 0.3;
 
-export function junctionComplexIds(lines: Line[], complexes: Complex[]): Set<string> {
+export function junctionComplexIds(families: ColorFamily[], complexes: Complex[]): Set<string> {
   const stationComplexes = new Map<string, string>();
   for (const complex of complexes) {
     for (const station of complex.stations) {
@@ -39,12 +39,12 @@ export function junctionComplexIds(lines: Line[], complexes: Complex[]): Set<str
     }
   }
   const neighbors = new Map<string, Map<string, Set<string>>>();
-  for (const family of colorFamilies(lines)) {
+  for (const family of families) {
     for (const path of family.line.paths) {
       for (let index = 1; index < path.length; index += 1) {
-        const from = stationComplexes.get(path[index - 1])!;
-        const to = stationComplexes.get(path[index])!;
-        if (from === to) {
+        const from = stationComplexes.get(path[index - 1]);
+        const to = stationComplexes.get(path[index]);
+        if (from === undefined || to === undefined || from === to) {
           continue;
         }
         for (const [first, second] of [[from, to], [to, from]]) {
@@ -211,8 +211,9 @@ function labelPriority(first: MapStation, second: MapStation): number {
   return first.complexId.localeCompare(second.complexId);
 }
 
-// Text width in em for Atkinson Hyperlegible Next 600. Measured over all 445 station names
-// (2026-12-04): 0.54em per character plus 0.4em covers every name.
+// Text width in em for map labels (now Fira Sans 600). These constants were measured for the
+// old font (Atkinson Hyperlegible Next 600) over all 445 station names (2026-12-04): 0.54em per
+// character plus 0.4em covered every name.
 const CHARACTER_WIDTH = 0.54;
 const TEXT_WIDTH_EXTRA = 0.4;
 // A complex's name joins its stations' names with " / " ("Times Sq-42 St / 42 St-Port

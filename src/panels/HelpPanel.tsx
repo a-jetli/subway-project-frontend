@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { createPortal } from "react-dom";
+import { PHONE_MAX_WIDTH } from "../config.ts";
 import "./HelpPanel.css";
 
-const PHONE_BREAKPOINT = 700;
 const PANEL_GAP = 10;
 const DESKTOP_INSET = 12;
 const PHONE_INSET = 10;
@@ -26,7 +26,7 @@ type HelpPanelProps = {
 function computePanelPosition(anchor: HTMLButtonElement | null): PanelPosition {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const isPhone = viewportWidth < PHONE_BREAKPOINT;
+  const isPhone = viewportWidth < PHONE_MAX_WIDTH;
 
   let bottom = isPhone ? 68 : 74;
   let left = isPhone ? PHONE_INSET : DESKTOP_INSET;

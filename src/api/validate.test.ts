@@ -156,6 +156,14 @@ test("parseStations rejects a missing groupId with its path", () => {
   expectDataError(() => parseStations([badComplex]), "/api/stations[0].groupId: expected a string");
 });
 
+test("parseStations rejects an empty stations list with its path", () => {
+  const badComplex = { ...sampleComplex, stations: [] };
+  expectDataError(
+    () => parseStations([badComplex]),
+    "/api/stations[0].stations: expected at least one station",
+  );
+});
+
 test("parseRoutes rejects a missing required field with its path", () => {
   const badRoute = { ...sampleRoute, color: undefined };
   expectDataError(() => parseRoutes([badRoute]), "/api/routes[0].color: expected a string");
