@@ -322,7 +322,7 @@ export default function App() {
           return;
         }
         setRoutesError(
-          "Could not load subway lines. Check that the backend is running on port 8080 and reload.",
+          "Couldn't load the subway lines. Try reloading the page.",
         );
         setRoutesLoading(false);
       });
@@ -628,7 +628,7 @@ export default function App() {
       }
       const journey = fastestJourney(plan);
       if (journey === null) {
-        setTrip({ kind: "failed", start, destination, message: "No train gets there in the next day." });
+        setTrip({ kind: "failed", start, destination, message: "No subway route found in the next 24 hours." });
         return;
       }
       setTrip({ kind: "shown", start, destination, plan, journey });

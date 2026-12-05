@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Train } from "../api/types.ts";
-import { lastReportText, placementText, reportTimeText, trainDirectionText, trainHeading } from "./trainDescription.ts";
+import { lastReportText, trainNote, reportTimeText, trainDirectionText, trainHeading } from "./trainDescription.ts";
 import { makeTrain } from "./trainFixtures.ts";
 
 const nowMs = Date.parse("2026-12-04T17:00:00Z");
@@ -32,7 +32,7 @@ test("the last report uses the feed's own status", () => {
   assert.equal(lastReportText(train({})), "On the way to Chambers St");
 });
 
-test("a moving train with both times says how far along we place it", () => {
+test("a moving train between two known stops needs no note", () => {
   const moving = train({
     previousStop: { stopId: "A34S", stationName: "Canal St", complexId: "1", scheduledDeparture: "2026-12-04T16:58:00Z" },
     nextStop: {
@@ -43,12 +43,11 @@ test("a moving train with both times says how far along we place it", () => {
       scheduledArrival: "2026-12-04T17:00:00Z",
     },
   });
-  // Scheduled run 2 min, predicted arrival 1 min away: half way.
-  assert.match(placementText(moving, nowMs) ?? "", /about 50% of the way from Canal St to Chambers St/);
+  assert.equal(trainNote(moving, nowMs), null);
 });
 
-test("a normal stopped train needs no map placement note", () => {
-  assert.equal(placementText(train({ status: "STOPPED_AT" }), nowMs), null);
+test("a normal stopped train needs no note", () => {
+  assert.equal(trainNote(train({ status: "STOPPED_AT" }), nowMs), null);
 });
 
 test("a report stamped in the future shows its time without an age", () => {
@@ -57,11 +56,11 @@ test("a report stamped in the future shows its time without an age", () => {
 });
 
 test("a moving train with no previous stop is most likely waiting at its first stop", () => {
-  assert.match(placementText(train({}), nowMs) ?? "", /waiting to start its trip there/);
+  assert.equal(trainNote(train({}), nowMs), "Probably waiting to start its trip at Chambers St.");
 });
 
-test("ghost and unassigned trains explain why they are hollow", () => {
+test("ghost and unassigned trains say why they are hollow", () => {
   const ghost = train({ status: "STOPPED_AT", positionTime: "2026-12-04T14:00:00Z" });
-  assert.match(placementText(ghost, nowMs) ?? "", /not moved this train in 3 hours/);
-  assert.match(placementText(train({ assigned: false }), nowMs) ?? "", /no train assigned yet/);
+  assert.equal(trainNote(ghost, nowMs), "Hasn't moved in 3 hours. Probably parked.");
+  assert.equal(trainNote(train({ assigned: false }), nowMs), "No train assigned yet.");
 });

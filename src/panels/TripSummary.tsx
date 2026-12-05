@@ -48,7 +48,7 @@ type TripSummaryHeadlineProps = { status: TripSummaryStatus; nowMs: number; onPl
 
 function TripSummaryHeadline({ status, nowMs, onPlanAgain }: TripSummaryHeadlineProps) {
   if (status.kind === "loading") {
-    return <p className="trip-summary__detail">Planning your trip</p>;
+    return <p className="trip-summary__detail">Planning trip...</p>;
   }
   if (status.kind === "failed") {
     return <p className="trip-summary__detail trip-summary__detail--problem">{status.message}</p>;
@@ -91,7 +91,7 @@ function TripSummaryDetails({ journey, closuresAvoided, startName, destinationNa
           <p className="trip-summary__step-detail">{arrivalText}</p>
         </li>
       </ol>
-      <p className="trip-summary__note">Timetable times, not live trains.</p>
+      <p className="trip-summary__note">Based on the schedule, not live trains.</p>
       {closuresAvoided.map((headline) => (
         <p key={headline} className="trip-summary__closure">Avoids a closure: {headline}</p>
       ))}

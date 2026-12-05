@@ -114,7 +114,7 @@ export function SearchField({
 
   async function searchPlaces(text: string) {
     const requestNumber = requestCounterRef.current;
-    setStatus("Searching places");
+    setStatus("Searching...");
     try {
       const response = await fetchPlaces(text);
       if (requestNumber !== requestCounterRef.current) {
@@ -127,7 +127,11 @@ export function SearchField({
       if (requestNumber !== requestCounterRef.current) {
         return;
       }
-      if (error instanceof ApiHttpError && error.serverMessage !== null) {
+      // The only 400 this box can cause: empty text never reaches the server.
+      const tooLong = error instanceof ApiHttpError && error.status === 400;
+      if (tooLong) {
+        setStatus("That search is too long. Try fewer words.");
+      } else if (error instanceof ApiHttpError && error.serverMessage !== null) {
         setStatus(error.serverMessage);
       } else {
         setStatus("Place search isn't working right now.");
@@ -219,6 +223,10 @@ export function SearchField({
     formClassName = `${formClassName} search-field__form--with-go`;
   }
   const showClear = query.length > 0 || places.length > 0;
+  let statusClass = "search-field__status";
+  if (places.length > 0) {
+    statusClass += " search-field__status--hidden";
+  }
 
   return (
     <div className="search-field" onKeyDown={handleKeyDown}>
@@ -250,7 +258,7 @@ export function SearchField({
         )}
         {goLabel !== null && <GoButton label={goLabel} />}
       </form>
-      <p className="search-field__status" role="status" aria-live="polite" aria-atomic="true">
+      <p className={statusClass} role="status" aria-live="polite" aria-atomic="true">
         {status}
       </p>
       <StationSuggestions
@@ -270,9 +278,9 @@ function placeCountMessage(count: number, text: string): string {
     return `No places found for "${text}".`;
   }
   if (count === 1) {
-    return "1 place found. Choose a result below.";
+    return "1 place found.";
   }
-  return `${count} places found. Choose a result below.`;
+  return `${count} places found.`;
 }
 
 type GoButtonProps = { label: string };

@@ -1,7 +1,7 @@
 import type { Train } from "../api/types.ts";
 import { lineLabel } from "../lineColors.ts";
 import { formatClockTime, formatFeedAge } from "../time.ts";
-import { classifyTrain, estimateProgress } from "./positionEstimate.ts";
+import { classifyTrain } from "./positionEstimate.ts";
 
 // The words on the train sheet (design.md, Panels), built only from what /api/trains sends.
 
@@ -61,28 +61,19 @@ function wholeHoursAgo(iso: string, nowMs: number): string {
   return `${hours} hours`;
 }
 
-// Why the train is drawn where it is, in plain words. Null for a normal stopped
-// train, since its position needs no explanation.
-export function placementText(train: Train, nowMs: number): string | null {
+// A short note for a train that isn't simply where MTA last saw it. Null for most trains.
+export function trainNote(train: Train, nowMs: number): string | null {
   const classification = classifyTrain(train, nowMs);
   if (classification === "ghost") {
-    return `MTA has not moved this train in ${wholeHoursAgo(train.positionTime, nowMs)}. It is probably parked, so we draw it hollow.`;
+    return `Hasn't moved in ${wholeHoursAgo(train.positionTime, nowMs)}. Probably parked.`;
   }
   if (classification === "unassigned") {
-    return "A planned trip with no train assigned yet. We draw it hollow, where the timetable puts it, not where a train was seen.";
-  }
-  if (train.status === "STOPPED_AT") {
-    return null;
-  }
-  const estimate = estimateProgress(train, nowMs);
-  if (estimate.kind === "between" && train.previousStop !== null && train.nextStop !== null) {
-    const percent = Math.round(estimate.progress * 100);
-    return `We place it about ${percent}% of the way from ${train.previousStop.stationName} to ${train.nextStop.stationName}, from its timetable and MTA's predicted arrival.`;
+    return "No train assigned yet.";
   }
   // design.md, Trains: most trains with no previous stop are waiting at their first stop,
   // which MTA reports as "on the way to" it.
-  if (train.previousStop === null) {
-    return `The feed names no stop before ${train.stationName}, so it is most likely waiting to start its trip there. We draw it at that station.`;
+  if (train.status !== "STOPPED_AT" && train.previousStop === null) {
+    return `Probably waiting to start its trip at ${train.stationName}.`;
   }
-  return "No timetable times for this stretch, so we draw it at the station it reported.";
+  return null;
 }

@@ -288,7 +288,7 @@ export const StopSlider = memo(function StopSlider({
 
   // The stop under the knob, picked or not: the slider always says where it is.
   const name = stationName(anchor.stationId);
-  const countText = `stop ${route.indexOf(anchor) + 1} of ${route.length}`;
+  const countText = `Stop ${route.indexOf(anchor) + 1} of ${route.length}`;
   const transfers = transfersAt(anchor.stationId);
   const color = lineColor(routeId);
   const placedTrains = placeSliderTrains(trains, routeId, layout, nowMs);

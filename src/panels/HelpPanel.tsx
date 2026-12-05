@@ -147,11 +147,8 @@ export function HelpPanel({ id, anchorRef, onClose }: HelpPanelProps) {
       </div>
 
       <div className="panel__body">
-        <p>
-          Trains move along the lines using live data from MTA's feeds, and follow the timetable
-          where there is no live data. Pick a station, a line, or search to start. The ring
-          refills each time the feed updates and turns amber when times may be stale.
-        </p>
+        <p>Trains show where MTA last saw them. Without live data, they follow the schedule.</p>
+        <p>The ring refills each time new data arrives. It changes color when the data is over a minute old.</p>
       </div>
     </div>,
     document.body,

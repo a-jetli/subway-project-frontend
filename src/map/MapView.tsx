@@ -272,7 +272,6 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
       <div className="map-view__credit">
         <span>Data from MTA's API</span>
         <span>
-          <span className="map-view__credit-full">Map via </span>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
         </span>
         <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">

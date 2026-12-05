@@ -1,6 +1,6 @@
 import type { Train } from "../api/types.ts";
 import { formatClockTime, formatMinutesAway, minutesUntil } from "../time.ts";
-import { lastReportText, placementText, reportTimeText, trainDirectionText, trainHeading } from "../trains/trainDescription.ts";
+import { lastReportText, reportTimeText, trainNote, trainDirectionText, trainHeading } from "../trains/trainDescription.ts";
 import { LineMark } from "./LineMark.tsx";
 import "./TrainSheet.css";
 
@@ -18,7 +18,7 @@ type NextStopProps = { train: Train; nowMs: number; isStale: boolean };
 
 function NextStop({ train, nowMs, isStale }: NextStopProps) {
   if (train.nextStop === null || train.nextStop.time === null) {
-    return <p className="train-sheet__muted">The feed names no next stop.</p>;
+    return <p className="train-sheet__muted">No upcoming stop listed.</p>;
   }
   const minutes = formatMinutesAway(minutesUntil(train.nextStop.time, nowMs));
   let timeClass = "train-sheet__estimate";
@@ -34,29 +34,24 @@ function NextStop({ train, nowMs, isStale }: NextStopProps) {
 
 function TrainDetails({ train, nowMs, isStale }: NextStopProps) {
   // An unassigned trip has no sighting: its position is the timetable's plan.
-  let reportLabel = "Last report";
+  let reportLabel = "Last seen";
   let reportTime = reportTimeText(train, nowMs);
   if (!train.assigned) {
-    reportLabel = "Timetable position";
-    reportTime = `Planned for ${formatClockTime(new Date(train.positionTime))}`;
+    reportLabel = "Scheduled";
+    reportTime = `Scheduled for ${formatClockTime(new Date(train.positionTime))}`;
   }
-  const placement = placementText(train, nowMs);
+  const note = trainNote(train, nowMs);
   return <>
     <section className="train-sheet__section">
       <h3 className="train-sheet__label">{reportLabel}</h3>
       <p className="train-sheet__value">{lastReportText(train)}</p>
       <p className="train-sheet__muted">{reportTime}</p>
+      {note !== null && <p className="train-sheet__muted">{note}</p>}
     </section>
     <section className="train-sheet__section">
       <h3 className="train-sheet__label">Next stop</h3>
       <NextStop train={train} nowMs={nowMs} isStale={isStale} />
     </section>
-    {placement !== null && (
-      <section className="train-sheet__section">
-        <h3 className="train-sheet__label">On the map</h3>
-        <p className="train-sheet__muted">{placement}</p>
-      </section>
-    )}
   </>;
 }
 
@@ -70,7 +65,7 @@ export function TrainSheet({ routeId, train, nowMs, isStale, onBack, onClose }: 
     label = trainHeading(train);
   }
 
-  let body = <p className="train-sheet__muted">This train is no longer in MTA's feed. Its trip may have ended.</p>;
+  let body = <p className="train-sheet__muted">No live data for this train. Its trip may have ended.</p>;
   if (train !== null) {
     body = <TrainDetails train={train} nowMs={nowMs} isStale={isStale} />;
   }
@@ -84,7 +79,7 @@ export function TrainSheet({ routeId, train, nowMs, isStale, onBack, onClose }: 
         </div>
       </div>
       <div className="panel__buttons">
-        <button type="button" className="panel__button" onClick={onBack}>Line</button>
+        <button type="button" className="panel__button" onClick={onBack}>All stops</button>
         <button type="button" className="panel__close" onClick={onClose} aria-label="Close train">×</button>
       </div>
     </div>

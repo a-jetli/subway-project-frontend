@@ -4,7 +4,7 @@ import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain } from "../trains/positionEstimate.ts";
 import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
-import { trainHeading } from "../trains/trainDescription.ts";
+import { trainHeading, trainNote } from "../trains/trainDescription.ts";
 import { LineMarks } from "./LineMark.tsx";
 import { stripTrainSpot } from "./lineStrip.ts";
 import type { StripEdge, StripLayout, StripTrainSpot } from "./lineStrip.ts";
@@ -77,11 +77,12 @@ type StripTrainProps = {
   spot: StripTrainSpot;
   color: string;
   isLive: boolean;
+  nowMs: number;
   onSelect: () => void;
 };
 
 // The map's train car, drawn small: nose up for the left track, nose down for the right.
-function StripTrain({ train, spot, color, isLive, onSelect }: StripTrainProps) {
+function StripTrain({ train, spot, color, isLive, nowMs, onSelect }: StripTrainProps) {
   const x = laneCenter(spot.lane) + sideOffset(spot.side);
   const y = rowCenter(spot.row);
   let angle = 90;
@@ -92,7 +93,7 @@ function StripTrain({ train, spot, color, isLive, onSelect }: StripTrainProps) {
   let label = trainHeading(train);
   if (!isLive) {
     className += " line-strip__train--hollow";
-    label = `${label}. No live report: not heard from in 2 hours, or not on its way yet`;
+    label = `${label}. ${trainNote(train, nowMs)}`;
   }
   const half = MARKER_HALF;
   return <g
@@ -250,6 +251,7 @@ export function LineStrip({
           spot={spot}
           color={color}
           isLive={isLive}
+          nowMs={nowMs}
           onSelect={() => onSelectTrain(train.tripId)}
         />)}
       </g>

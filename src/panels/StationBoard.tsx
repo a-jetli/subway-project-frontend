@@ -60,7 +60,7 @@ function TimeFootnote({ shownSources }: TimeFootnoteProps) {
     return null;
   }
   return (
-    <p className="panel__footnote">Bold times are live. Grey times are from the timetable.</p>
+    <p className="panel__footnote">Bold times are live. Faded times are scheduled.</p>
   );
 }
 
@@ -149,9 +149,9 @@ function ComplexArrivalsSection({
           return;
         }
         if (err instanceof ApiHttpError && err.status === 404) {
-          setError("Station not found. Check the station ID in the address or pick another station.");
+          setError("Station not found. Pick one from the map or search.");
         } else {
-          setError("Could not load arrival times. Check that the subway server is running, then try again.");
+          setError("Couldn't load arrivals.");
         }
         setLoading(false);
       }
@@ -332,7 +332,7 @@ export function StationBoard({
     body = (
       <div className="station-board__error" role="alert">
         <p className="station-board__message">
-          Could not load arrival times. Check that the subway server is running and reload.
+          Couldn't load arrivals. Try reloading the page.
         </p>
       </div>
     );
@@ -340,7 +340,7 @@ export function StationBoard({
     body = (
       <div className="station-board__error" role="alert">
         <p className="station-board__message">
-          Station not found. Check the station ID in the address or pick another station.
+          Station not found. Pick one from the map or search.
         </p>
       </div>
     );

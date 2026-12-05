@@ -30,7 +30,7 @@ test("a later trip says when to leave and counts changes, not rides", () => {
   const direct = makeJourney({ departure: "2026-12-04T22:10:00Z", arrival: "2026-12-04T22:40:00Z", rides: 1 });
 
   assert.equal(tripHeadline(twoChanges, NOW).detail, "30 min, 2 changes. Leave at 5:10 PM.");
-  assert.equal(tripHeadline(direct, NOW).detail, "30 min, no changes. Leave at 5:10 PM.");
+  assert.equal(tripHeadline(direct, NOW).detail, "30 min, direct. Leave at 5:10 PM.");
 });
 
 test("arriving on the next New York day says tomorrow", () => {
@@ -41,10 +41,12 @@ test("arriving on the next New York day says tomorrow", () => {
   assert.equal(headline.arrive, "Arrive 12:20 AM tomorrow");
 });
 
-test("the backend's walk refusal becomes rider copy, other reasons pass through", () => {
+test("the backend's rider-facing refusals become rider copy, other reasons pass through", () => {
   assert.equal(tripErrorMessage("from and to are close enough to walk."), "You're close enough to walk.");
-  assert.equal(tripErrorMessage("from is outside New York City."), "from is outside New York City.");
-  assert.equal(tripErrorMessage(null), "Couldn't plan the trip. Check that the backend is running and try again.");
+  assert.equal(tripErrorMessage("from is outside New York City."), "Your start is outside New York City.");
+  assert.equal(tripErrorMessage("to is outside New York City."), "Your destination is outside New York City.");
+  assert.equal(tripErrorMessage("leaveAt must be a time like 2026-12-04T18:30:00Z."), "leaveAt must be a time like 2026-12-04T18:30:00Z.");
+  assert.equal(tripErrorMessage(null), "Couldn't plan this trip. Try again.");
 });
 
 test("once the first train has left, the trip says so and counts as missed", () => {
@@ -55,9 +57,9 @@ test("once the first train has left, the trip says so and counts as missed", () 
 
   const headline = tripHeadline(missedTrip, NOW);
   assert.equal(headline.missed, true);
-  assert.equal(headline.detail, "25 min, no changes. The first train left at 4:46 PM.");
+  assert.equal(headline.detail, "25 min, direct. The first train left at 4:46 PM.");
 
   const beforeTheTrain = tripHeadline(missedTrip, Date.parse("2026-12-04T21:45:30Z"));
   assert.equal(beforeTheTrain.missed, false);
-  assert.equal(beforeTheTrain.detail, "25 min, no changes. Leave now.");
+  assert.equal(beforeTheTrain.detail, "25 min, direct. Leave now.");
 });

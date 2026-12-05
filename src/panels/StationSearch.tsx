@@ -224,7 +224,7 @@ function RouteForm({
       <div className="route-form__ends">
         <EndField
           options={options}
-          placeholder="Start: station or place"
+          placeholder="From (station or place)"
           end={route.start}
           autoFocus={route.start === null}
           onPickStation={(groupId) => onPickRouteStation("start", groupId)}
@@ -234,7 +234,7 @@ function RouteForm({
         />
         <EndField
           options={options}
-          placeholder="Destination: station or place"
+          placeholder="To (station or place)"
           end={route.destination}
           autoFocus={false}
           onPickStation={(groupId) => onPickRouteStation("destination", groupId)}

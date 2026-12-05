@@ -100,11 +100,11 @@ export function FeedStatusCard({
     ringClassName = `${ringClassName} feed-status__ring-progress--warning`;
   }
 
-  let noteTitle = "Times may not be live";
+  let noteTitle = "Updated over 1 minute ago";
   let noteBody = staleDetail;
   if (isUnreachable) {
-    noteTitle = "Server cannot be reached";
-    noteBody = "Check that the backend is running on port 8080, or wait for the next retry.";
+    noteTitle = "Can't reach live data";
+    noteBody = "Trying again automatically.";
   }
   const noteRole = isUnreachable ? "alert" : "status";
 

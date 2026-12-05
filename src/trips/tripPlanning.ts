@@ -46,7 +46,7 @@ export function tripHeadline(journey: Journey, nowMs: number): TripHeadline {
 
   const minutes = Math.round((arrivalMs - departureMs) / 60_000);
   const changes = Math.max(0, journey.rides - 1);
-  let changesText = "no changes";
+  let changesText = "direct";
   if (changes === 1) {
     changesText = "1 change";
   } else if (changes > 1) {
@@ -84,13 +84,19 @@ function nycDate(ms: number): string {
 // serverMessage is ApiHttpError.serverMessage, or null when the request failed without one.
 export function tripErrorMessage(serverMessage: string | null): string {
   if (serverMessage === null) {
-    return "Couldn't plan the trip. Check that the backend is running and try again.";
+    return "Couldn't plan this trip. Try again.";
   }
   if (serverMessage.includes("close enough to walk")) {
     return "You're close enough to walk.";
   }
   if (serverMessage.includes("same station")) {
     return "Start and end are the same station.";
+  }
+  if (serverMessage.startsWith("from is outside")) {
+    return "Your start is outside New York City.";
+  }
+  if (serverMessage.startsWith("to is outside")) {
+    return "Your destination is outside New York City.";
   }
   return serverMessage;
 }
