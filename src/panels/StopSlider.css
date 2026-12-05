@@ -1,17 +1,17 @@
 .stop-slider {
   width: 100%;
-  max-width: 380px;
-  padding: 9px 14px 8px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-panel);
-  background-color: var(--color-ink);
-  color: var(--color-on-sign);
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  box-shadow: var(--panel-edge);
   pointer-events: auto;
 }
 
 .stop-slider__top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .stop-slider__name {
@@ -20,15 +20,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 800;
+  font-size: var(--text-large);
+  font-weight: 600;
 }
 
 .stop-slider__count,
 .stop-slider__ends {
-  font-size: var(--text-floor);
-  color: var(--color-muted);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
 }
 
 .stop-slider__count {
@@ -40,7 +39,7 @@
 .stop-slider__rail {
   display: block;
   width: 100%;
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   cursor: grab;
   touch-action: none;
   border-radius: var(--radius-control);
@@ -62,12 +61,20 @@
 
 .stop-slider__tracks path {
   fill: none;
-  stroke: var(--color-muted);
+  stroke-linecap: round;
+}
+
+/* The map's station dot: white with an ink outline. */
+.stop-slider__ticks circle {
+  fill: #ffffff;
+  stroke: var(--color-map-ink);
   stroke-width: 2px;
 }
 
-.stop-slider__ticks circle {
-  fill: var(--color-on-sign);
+.stop-slider__train {
+  cursor: pointer;
+  stroke-width: 1.5px;
+  transition: transform 1s linear;
 }
 
 .stop-slider__knob-spot {
@@ -75,29 +82,18 @@
 }
 
 .stop-slider__knob {
-  fill: var(--color-on-sign);
-  stroke: var(--color-ink);
-  stroke-width: 2px;
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 120ms ease-out;
-}
-
-/* design.md, Interactions: the knob grows to 1.12 while dragged. */
-.stop-slider__knob--dragging {
-  transform: scale(1.12);
-}
-
-/* Before a stop is picked, the knob waits on the first stop, dimmed. */
-.stop-slider__knob--unset {
-  opacity: 0.45;
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 3px;
 }
 
 .stop-slider__ends {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: var(--space-3);
 }
+
 
 .stop-slider__ends span {
   min-width: 0;

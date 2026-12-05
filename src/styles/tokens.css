@@ -1,37 +1,58 @@
 :root {
-  /* Sign palette from design.md */
-  --color-ink: #1c2531;
-  --color-raised: #2a3543;
-  --color-on-sign: #f4f6f8;
-  --color-muted: #a9b4c2;
+  /* Panels: warm espresso over the light map (owner's pick, 2026-12-05). Warm, not the slate navy
+     that reads as AI-made. Text is warm off-white at 13:1. */
+  --color-panel: #2b231e;
+  --color-text: #f3ece4;
+  --color-text-muted: #c4b6a8;
+  --color-hover: #3a3029;
+  --color-selected: #45392f;
+  --color-rule: #46392f;
+  --color-rule-strong: #f3ece4;
+  /* Every other row of a list, so the eye can follow one row across. */
+  --color-zebra: #342a24;
   --color-trip-pink: #e0267d;
-  --color-amber: #f4b63f;
+  /* Stale data and early endings, as plain text (8.6:1). */
+  --color-warning: #f2b84b;
 
-  /* Supporting surfaces and hairlines */
-  --color-divider: rgba(244, 246, 248, 0.12);
-  --color-ring-track: rgba(244, 246, 248, 0.18);
-  --color-live-ring: #4fd394;
-  --color-amber-tint: rgba(244, 182, 63, 0.14);
+  /* The map's own ink: line casings, station outlines, labels, and train markers. Kept apart from
+     the panel colors so the drawn lines look the same whatever the panels do. */
+  --color-map-ink: #1c2531;
   --color-map-backdrop: #e3e8e2;
 
-  /* Shape (design.md: panels 12px, every inner control 7px, no circles, no square corners) */
-  --radius-panel: 12px;
-  --radius-control: 7px;
+  /* A tight edge, not a floating glow: panels sit on the map like stickers. */
+  --panel-edge: 0 0 0 1px rgba(20, 12, 6, 0.45), 0 2px 6px rgba(20, 12, 6, 0.25);
 
-  /* Typography */
-  --font-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
-  --font-body: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
+  --radius-panel: 8px;
+  --radius-control: 4px;
+  --radius-mark: 3px;
 
-  /* Text and control size floors (design.md audit findings) */
-  --text-floor: 13px;
-  --control-floor: 14px;
+  --font-ui: "Fira Sans", system-ui, -apple-system, sans-serif;
+  /* The same family, narrower, for what a rider reads from a distance: station names in titles,
+     minutes on the board, the trip's arrival time. */
+  --font-display: "Fira Sans Condensed", "Fira Sans", sans-serif;
+
+  /* Six sizes. Hierarchy comes from these jumps, not from weight or grey. */
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-large: 17px;
+  --text-minutes: 22px;
+  --text-title: 24px;
+  --text-display: 34px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  --duration-quick: 120ms;
 
   /* Layout dimensions */
   --left-column-width: 320px;
-  --right-sheet-width: 320px;
+  --right-sheet-width: 340px;
   --panel-inset: 12px;
-  --panel-gap: 10px;
-  --sheet-transition-ms: 280ms;
+  --panel-gap: 8px;
+  --sheet-transition-ms: 240ms;
 }
 
 *,
@@ -50,10 +71,10 @@ body,
 }
 
 body {
-  font-family: var(--font-body);
-  font-size: var(--control-floor);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
   line-height: 1.4;
-  color: var(--color-on-sign);
+  color: var(--color-text);
   background-color: var(--color-map-backdrop);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -63,6 +84,7 @@ h1,
 h2,
 h3 {
   margin: 0;
+  font-weight: 600;
   text-wrap: balance;
 }
 
@@ -77,7 +99,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-amber);
+  outline: 2px solid var(--color-text);
   outline-offset: 2px;
 }
 

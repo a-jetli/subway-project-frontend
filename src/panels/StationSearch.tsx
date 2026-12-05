@@ -5,7 +5,7 @@ import type { StationGroup } from "../stationGroups.ts";
 import type { TripEndChoice } from "../trips/tripPlanning.ts";
 import { tripEndName } from "../trips/tripPlanning.ts";
 import { SearchField } from "./SearchField.tsx";
-import { LineMark } from "./LineMark.tsx";
+import { LineMarks } from "./LineMark.tsx";
 import { buildStationOptions, distinctRouteIds, shortPlaceAddress } from "./stationSearch.ts";
 import type { StationSearchOption } from "./stationSearch.ts";
 import "./StationSearch.css";
@@ -170,7 +170,7 @@ type StationLinesProps = { routeIds: string[] };
 function StationLines({ routeIds }: StationLinesProps) {
   return (
     <p className="place-card__lines">
-      {distinctRouteIds(routeIds).map((routeId) => <LineMark key={routeId} routeId={routeId} size="small" />)}
+      <LineMarks routeIds={distinctRouteIds(routeIds)} />
     </p>
   );
 }

@@ -26,18 +26,17 @@
   width: auto;
   height: auto;
   max-width: calc(100vw - 32px);
-  padding: 8px 14px;
+  padding: var(--space-2) var(--space-3);
   margin: 0;
   overflow: visible;
   clip-path: none;
   white-space: normal;
   border-radius: var(--radius-control);
-  background-color: var(--color-ink);
-  color: var(--color-on-sign);
-  font-size: var(--control-floor);
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  box-shadow: var(--panel-edge);
+  font-size: var(--text-small);
   font-weight: 600;
   cursor: pointer;
   pointer-events: auto;
-  outline: 2px solid var(--color-amber);
-  outline-offset: 2px;
 }

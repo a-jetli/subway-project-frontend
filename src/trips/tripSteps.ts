@@ -9,6 +9,7 @@ export type TripStep =
     fromName: string;
     toName: string;
     departureText: string;
+    arrivalText: string;
     minutes: number;
     stopCount: number;
   }
@@ -44,6 +45,7 @@ export function tripSteps(journey: Journey, startName: string, destinationName: 
         fromName: leg.from.name ?? startName,
         toName,
         departureText: formatClockTime(new Date(departureMs)),
+        arrivalText: formatClockTime(new Date(departureMs + durationMs)),
         minutes,
         stopCount: leg.stops.length - 1,
       });

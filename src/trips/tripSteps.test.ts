@@ -68,13 +68,13 @@ test("place ends and a transfer walk stay in journey order", () => {
     {
       kind: "ride", routeId: "A", toward: "Far Rockaway-Mott Av",
       fromName: "34 St-Penn Station", toName: "W 4 St-Wash Sq",
-      departureText: "5:03 PM", minutes: 10, stopCount: 2,
+      departureText: "5:03 PM", arrivalText: "5:13 PM", minutes: 10, stopCount: 2,
     },
     { kind: "walk", toName: "Broadway-Lafayette St", minutes: 3 },
     {
       kind: "ride", routeId: "F", toward: "Coney Island-Stillwell Av",
       fromName: "Broadway-Lafayette St", toName: "Delancey St-Essex St",
-      departureText: "5:17 PM", minutes: 2, stopCount: 1,
+      departureText: "5:17 PM", arrivalText: "5:19 PM", minutes: 2, stopCount: 1,
     },
     { kind: "walk", toName: "Dhamaka", minutes: 2 },
   ]);
@@ -97,7 +97,7 @@ test("a station to station trip needs no walk steps", () => {
     {
       kind: "ride", routeId: "F", toward: "Coney Island-Stillwell Av",
       fromName: "Broadway-Lafayette St", toName: "Delancey St-Essex St",
-      departureText: "5:17 PM", minutes: 2, stopCount: 1,
+      departureText: "5:17 PM", arrivalText: "5:19 PM", minutes: 2, stopCount: 1,
     },
   ]);
 });
@@ -110,14 +110,14 @@ test("a missing headsign uses the platform sign, then null", () => {
     {
       kind: "ride", routeId: "A", toward: "Downtown",
       fromName: "34 St-Penn Station", toName: "W 4 St-Wash Sq",
-      departureText: "5:03 PM", minutes: 10, stopCount: 2,
+      departureText: "5:03 PM", arrivalText: "5:13 PM", minutes: 10, stopCount: 2,
     },
   ]);
   assert.deepEqual(tripSteps(journey([withoutDirection]), "Penn", "West 4"), [
     {
       kind: "ride", routeId: "A", toward: null,
       fromName: "34 St-Penn Station", toName: "W 4 St-Wash Sq",
-      departureText: "5:03 PM", minutes: 10, stopCount: 2,
+      departureText: "5:03 PM", arrivalText: "5:13 PM", minutes: 10, stopCount: 2,
     },
   ]);
 });
@@ -141,7 +141,7 @@ test("a short ride is at least one minute and unnamed ends use the chosen names"
   assert.deepEqual(steps, [
     {
       kind: "ride", routeId: "F", toward: "Coney Island-Stillwell Av",
-      fromName: "Start", toName: "Destination", departureText: "5:17 PM", minutes: 1, stopCount: 1,
+      fromName: "Start", toName: "Destination", departureText: "5:17 PM", arrivalText: "5:17 PM", minutes: 1, stopCount: 1,
     },
   ]);
 });

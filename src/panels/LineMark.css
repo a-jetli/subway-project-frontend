@@ -1,39 +1,57 @@
+/* The line's letter or number in the line color, no shape around it. MTA's trademarked bullet is the
+   colored circle (TODO.md, Licensing), and a colored letter is clearly not one. Every line shade
+   passes 5.5:1 on the espresso panels. */
 .line-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-family: var(--font-body);
-  font-weight: 800;
+  font-family: var(--font-ui);
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.02em;
   user-select: none;
-  transition: transform 120ms ease-out;
 }
 
 .line-mark--small {
-  min-width: 18px;
-  font-size: 14px;
+  min-width: 14px;
+  font-size: 15px;
 }
 
 .line-mark--medium {
-  min-width: 28px;
-  font-size: 20px;
+  min-width: 24px;
+  font-size: 22px;
 }
 
 .line-mark--large {
   min-width: 30px;
-  font-size: 26px;
+  font-size: 27px;
 }
 
 .line-mark--wide.line-mark--small {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .line-mark--wide.line-mark--medium {
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .line-mark--wide.line-mark--large {
-  font-size: 18px;
+  font-size: 19px;
+}
+
+.line-marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+/* One trunk: letters close enough to read as one word. */
+.line-marks__group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.line-marks__group .line-mark--small {
+  min-width: 11px;
 }

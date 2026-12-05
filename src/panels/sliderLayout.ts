@@ -1,4 +1,5 @@
-import type { Line } from "../api/types.ts";
+import type { Direction, Line } from "../api/types.ts";
+import type { PositionEstimate } from "../trains/positionEstimate.ts";
 import { branches, longestRun, trackGraph } from "./lineStrip.ts";
 import type { Graph } from "./lineStrip.ts";
 
@@ -282,4 +283,64 @@ export function stopInLane(layout: SliderLayout, column: number, lane: number): 
     }
   }
   return closest;
+}
+
+// Where a train sits on the slider: a column (fractional while it runs between stops), the lane
+// it is in there, and which side of the rail it rides. Northbound trains ride on the "before"
+// side, heading toward column 0, matching the line strip's left track.
+export type SliderTrainSpot = { column: number; lane: number; side: "before" | "after"; moving: boolean };
+
+export function sliderTrainSpot(layout: SliderLayout, estimate: PositionEstimate, direction: Direction): SliderTrainSpot | null {
+  let side: SliderTrainSpot["side"] = "after";
+  if (direction === "NORTH") {
+    side = "before";
+  }
+  if (estimate.kind === "between") {
+    const from = findStop(layout, estimate.fromStationId);
+    const to = findStop(layout, estimate.toStationId);
+    if (from !== null && to !== null) {
+      const column = from.column + (to.column - from.column) * estimate.progress;
+      return { column, lane: laneAtColumn(from, to, column), side, moving: true };
+    }
+  }
+  const stop = findStop(layout, stationIdOf(estimate));
+  if (stop === null) {
+    return null;
+  }
+  return { column: stop.column, lane: stop.lane, side, moving: false };
+}
+
+function stationIdOf(estimate: PositionEstimate): string {
+  if (estimate.kind === "between") {
+    return estimate.toStationId;
+  }
+  return estimate.stationId;
+}
+
+// Matches the drawn track: a track that changes lanes bends within one column of its
+// main-line end and runs straight otherwise.
+function laneAtColumn(first: SliderStop, second: SliderStop, column: number): number {
+  let left = first;
+  let right = second;
+  if (second.column < first.column) {
+    left = second;
+    right = first;
+  }
+  if (left.lane === right.lane) {
+    return left.lane;
+  }
+  const bend = Math.min(1, right.column - left.column);
+  const leavingMainLine = Math.abs(right.lane) > Math.abs(left.lane);
+  if (leavingMainLine) {
+    const intoBend = column - left.column;
+    if (intoBend >= bend) {
+      return right.lane;
+    }
+    return left.lane + (right.lane - left.lane) * (intoBend / bend);
+  }
+  const beforeEnd = right.column - column;
+  if (beforeEnd >= bend) {
+    return left.lane;
+  }
+  return right.lane - (right.lane - left.lane) * (beforeEnd / bend);
 }

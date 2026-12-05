@@ -1,24 +1,40 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, RefObject } from "react";
-import { LineMark } from "./LineMark.tsx";
-import { findStop, nearestOnRoute, nearestStop, routeThrough, stopInLane } from "./sliderLayout.ts";
-import type { SliderLayout, SliderStop } from "./sliderLayout.ts";
+import type { Train } from "../api/types.ts";
+import { lineColor } from "../lineColors.ts";
+import { classifyTrain, estimateProgress } from "../trains/positionEstimate.ts";
+import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
+import { LineMark, LineMarks } from "./LineMark.tsx";
+import { findStop, nearestOnRoute, nearestStop, routeThrough, sliderTrainSpot, stopInLane } from "./sliderLayout.ts";
+import type { SliderLayout, SliderStop, SliderTrainSpot } from "./sliderLayout.ts";
 import "./StopSlider.css";
 
 type StopSliderProps = {
   routeId: string;
   layout: SliderLayout;
   stationName: (stationId: string) => string;
+  // The other lines at a stop, shown beside its name.
+  transfersAt: (stationId: string) => string[];
+  trains: Train[];
+  nowMs: number;
   selectedStationId: string | null;
   onSelectStation: (stationId: string) => void;
+  onSelectTrain: (tripId: string) => void;
 };
 
 // The rail is zoomed in: every stop gets STOP_SPACING pixels, so a long line runs past the
 // panel's edges and scrolls. The knob stays in the middle and the line slides under it.
-const STOP_SPACING = 26;
-const LANE_HEIGHT = 16;
-const EDGE = 10;
-const KNOB_HALF = 8;
+// Drawn like the map's line: a bold stroke in the line color with white stops. Trains ride
+// just above the rail heading left and just below heading right.
+const STOP_SPACING = 40;
+const LANE_HEIGHT = 30;
+const EDGE = 18;
+const KNOB_HALF = 10;
+const RAIL_WIDTH = 5;
+const STOP_RADIUS = 5;
+const TRAIN_OFFSET = 12;
+const TRAIN_LENGTH = 16;
+const END_BAR_HALF = 16;
 // A press that moves less than this is a tap on a stop, not a drag.
 const TAP_SLOP = 4;
 
@@ -50,10 +66,10 @@ function trackPath(layout: SliderLayout, from: SliderStop, to: SliderStop): stri
   return `M ${fromX} ${fromY} L ${toX - bend} ${fromY} C ${middle} ${fromY} ${middle} ${toY} ${toX} ${toY}`;
 }
 
-type TrackMapProps = { layout: SliderLayout };
+type TrackMapProps = { layout: SliderLayout; color: string };
 
 // memo: the whole line is drawn once at its zoomed size; dragging only slides it sideways.
-const TrackMap = memo(function TrackMap({ layout }: TrackMapProps) {
+const TrackMap = memo(function TrackMap({ layout, color }: TrackMapProps) {
   const stopsById = new Map<string, SliderStop>();
   for (const stop of layout.stops) {
     stopsById.set(stop.stationId, stop);
@@ -66,15 +82,69 @@ const TrackMap = memo(function TrackMap({ layout }: TrackMapProps) {
       tracks.push(<path key={`${track.fromStationId}>${track.toStationId}`} d={trackPath(layout, from, to)} />);
     }
   }
+  // A stop with track on only one side is the end of the line: a bar across the rail says so,
+  // so the empty side of the rail reads as "the line ends here", not as missing drawing.
+  const trackCount = new Map<string, number>();
+  for (const track of layout.tracks) {
+    trackCount.set(track.fromStationId, (trackCount.get(track.fromStationId) ?? 0) + 1);
+    trackCount.set(track.toStationId, (trackCount.get(track.toStationId) ?? 0) + 1);
+  }
+  const ends = [];
+  for (const stop of layout.stops) {
+    if (trackCount.get(stop.stationId) === 1) {
+      const x = stopX(stop.column);
+      const y = stopY(layout, stop.lane);
+      ends.push(<path key={stop.stationId} d={`M ${x} ${y - END_BAR_HALF} L ${x} ${y + END_BAR_HALF}`} />);
+    }
+  }
   const ticks = [];
   for (const stop of layout.stops) {
-    ticks.push(<circle key={stop.stationId} cx={stopX(stop.column)} cy={stopY(layout, stop.lane)} r={2.5} />);
+    ticks.push(<circle key={stop.stationId} cx={stopX(stop.column)} cy={stopY(layout, stop.lane)} r={STOP_RADIUS} />);
   }
   return <>
-    <g className="stop-slider__tracks">{tracks}</g>
+    <g className="stop-slider__tracks" stroke={color} strokeWidth={RAIL_WIDTH}>{tracks}{ends}</g>
     <g className="stop-slider__ticks">{ticks}</g>
   </>;
 });
+
+type PlacedSliderTrain = { train: Train; spot: SliderTrainSpot; isLive: boolean };
+
+function placeSliderTrains(trains: Train[], routeId: string, layout: SliderLayout, nowMs: number): PlacedSliderTrain[] {
+  const placed: PlacedSliderTrain[] = [];
+  for (const train of trains) {
+    if (train.routeId !== routeId) {
+      continue;
+    }
+    const spot = sliderTrainSpot(layout, estimateProgress(train, nowMs), train.direction);
+    if (spot === null) {
+      continue;
+    }
+    placed.push({ train, spot, isLive: classifyTrain(train, nowMs) === "live" });
+  }
+  return placed;
+}
+
+type SliderTrainProps = { layout: SliderLayout; placed: PlacedSliderTrain; color: string };
+
+// The tripId on the group lets a tap on the rail tell a train from a stop.
+function SliderTrain({ layout, placed, color }: SliderTrainProps) {
+  const { train, spot, isLive } = placed;
+  const x = stopX(spot.column);
+  let y = stopY(layout, spot.lane) + TRAIN_OFFSET;
+  let angle = 0;
+  if (spot.side === "before") {
+    y = stopY(layout, spot.lane) - TRAIN_OFFSET;
+    angle = 180;
+  }
+  let className = "stop-slider__train";
+  if (!isLive) {
+    className += " stop-slider__train--hollow";
+  }
+  return <g className={className} data-trip-id={train.tripId} style={{ transform: `translate(${x}px, ${y}px) rotate(${angle}deg)` }}>
+    <rect x={-TRAIN_LENGTH} y={-TRAIN_LENGTH / 2} width={TRAIN_LENGTH * 2} height={TRAIN_LENGTH} fill="transparent" />
+    <TrainMarkerShape length={TRAIN_LENGTH} color={color} isHollow={!isLive} dash="2.5 2" />
+  </g>;
+}
 
 function useRailWidth(): [RefObject<SVGSVGElement | null>, number] {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -99,8 +169,10 @@ type Press = { startX: number; startPosition: number; route: SliderStop[]; moved
 // around the picked stop. Drag to slide along the route the knob is on; tap any stop,
 // including one on a prong, to jump there. Arrow keys step along the route, up and down
 // hop onto the prong above or below, Home and End jump to the route's ends.
-// memo: skips App's 1-second clock and train polls, since the slider depends on neither.
-export const StopSlider = memo(function StopSlider({ routeId, layout, stationName, selectedStationId, onSelectStation }: StopSliderProps) {
+// memo: skips re-rendering when App re-renders for anything but its own props.
+export const StopSlider = memo(function StopSlider({
+  routeId, layout, stationName, transfersAt, trains, nowMs, selectedStationId, onSelectStation, onSelectTrain,
+}: StopSliderProps) {
   const [svgRef, width] = useRailWidth();
   const pressRef = useRef<Press | null>(null);
   // Where the knob sits, in columns, while a drag is under way; null otherwise.
@@ -166,6 +238,12 @@ export const StopSlider = memo(function StopSlider({ routeId, layout, stationNam
     if (press === null || press.moved) {
       return;
     }
+    const tappedTrain = (event.target as Element).closest("[data-trip-id]");
+    const tappedTripId = tappedTrain?.getAttribute("data-trip-id");
+    if (tappedTripId !== null && tappedTripId !== undefined) {
+      onSelectTrain(tappedTripId);
+      return;
+    }
     const box = event.currentTarget.getBoundingClientRect();
     const column = (event.clientX - box.left - offsetX) / STOP_SPACING;
     const lane = (event.clientY - box.top - EDGE) / LANE_HEIGHT + layout.minLane;
@@ -208,23 +286,16 @@ export const StopSlider = memo(function StopSlider({ routeId, layout, stationNam
     }
   }
 
-  let name = "Slide along the line";
-  let countText = `${route.length} stops`;
-  if (selected !== null) {
-    name = stationName(selected.stationId);
-    countText = `stop ${route.indexOf(anchor) + 1} of ${route.length}`;
-  }
+  // The stop under the knob, picked or not: the slider always says where it is.
+  const name = stationName(anchor.stationId);
+  const countText = `stop ${route.indexOf(anchor) + 1} of ${route.length}`;
+  const transfers = transfersAt(anchor.stationId);
+  const color = lineColor(routeId);
+  const placedTrains = placeSliderTrains(trains, routeId, layout, nowMs);
 
   let mapClass = "stop-slider__map";
   if (dragPosition !== null) {
     mapClass += " stop-slider__map--dragging";
-  }
-  let knobClass = "stop-slider__knob";
-  if (selected === null) {
-    knobClass += " stop-slider__knob--unset";
-  }
-  if (dragPosition !== null) {
-    knobClass += " stop-slider__knob--dragging";
   }
   const knobY = stopY(layout, anchor.lane);
 
@@ -232,6 +303,7 @@ export const StopSlider = memo(function StopSlider({ routeId, layout, stationNam
     <div className="stop-slider__top">
       <LineMark routeId={routeId} size="medium" />
       <span className="stop-slider__name">{name}</span>
+      {transfers.length > 0 && <LineMarks routeIds={transfers} />}
       <span className="stop-slider__count">{countText}</span>
     </div>
     <svg
@@ -253,17 +325,18 @@ export const StopSlider = memo(function StopSlider({ routeId, layout, stationNam
     >
       {width > 0 && <>
         <g className={mapClass} style={{ transform: `translate(${offsetX}px, 0px)` }}>
-          <TrackMap layout={layout} />
+          <TrackMap layout={layout} color={color} />
+          {placedTrains.map((placed) => <SliderTrain key={placed.train.tripId} layout={layout} placed={placed} color={color} />)}
         </g>
-        {/* The knob's own group moves it; the inner square only grows while dragging. */}
+        {/* The knob's own group moves it. */}
         <g className="stop-slider__knob-spot" style={{ transform: `translate(${width / 2}px, ${knobY}px)` }}>
-          <rect className={knobClass} x={-KNOB_HALF} y={-KNOB_HALF} width={KNOB_HALF * 2} height={KNOB_HALF * 2} rx={5} />
+          <rect className="stop-slider__knob" x={-KNOB_HALF} y={-KNOB_HALF} width={KNOB_HALF * 2} height={KNOB_HALF * 2} rx={4} />
         </g>
       </>}
     </svg>
     <div className="stop-slider__ends">
-      <span>{stationName(route[0].stationId)}</span>
-      <span>{stationName(route[route.length - 1].stationId)}</span>
+      <span>‹ {stationName(route[0].stationId)}</span>
+      <span>{stationName(route[route.length - 1].stationId)} ›</span>
     </div>
   </div>;
 });

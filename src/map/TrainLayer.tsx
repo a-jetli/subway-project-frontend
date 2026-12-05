@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef } from "react";
-import type { CSSProperties } from "react";
 import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain, estimateProgress, stationIdForStop } from "../trains/positionEstimate.ts";
 import type { TrainClassification } from "../trains/positionEstimate.ts";
+import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
 import { advanceMarker, easedEstimate, headingAtStation, laneLookup, lanePath, spotPastStation } from "../trains/trainPlacement.ts";
 import type { FamilyLanes, LaneLookup, TrainMarker, TrainSpot } from "../trains/trainPlacement.ts";
 import { mapSizes } from "./mapSizes.ts";
@@ -100,36 +100,6 @@ function placeTrain(train: Train, markers: Map<string, TrainMarker>, elapsedMs: 
   return { spot: spotPastStation(station, heading, placement.pastStation), moving: false };
 }
 
-type MarkerShapeProps = { half: number; color: string; isLive: boolean; hasDirection: boolean; dash: string };
-
-// The train marker (owner's pick, option C): a small square block in the line color with
-// a dark arrow pointing the way it travels. Drawn pointing along +x; the group rotates it.
-// Ghost and unassigned trains are hollow and dashed: a report, not a sighting.
-function MarkerShape({ half, color, isLive, hasDirection, dash }: MarkerShapeProps) {
-  let blockClass = "train-layer__block";
-  let fill = color;
-  let arrowFill = "var(--color-ink)";
-  let hollowStyle: CSSProperties | undefined;
-  if (!isLive) {
-    blockClass += " train-layer__block--hollow";
-    fill = "var(--color-map-backdrop)";
-    arrowFill = color;
-    hollowStyle = { stroke: color, strokeDasharray: dash };
-  }
-  const corner = half * 0.2;
-  let arrow = null;
-  if (hasDirection) {
-    const back = -half * 0.35;
-    const tip = half * 0.55;
-    const spread = half * 0.6;
-    arrow = <path d={`M ${back} ${-spread} L ${tip} 0 L ${back} ${spread} Z`} fill={arrowFill} />;
-  }
-  return <>
-    <rect className={blockClass} x={-half} y={-half} width={half * 2} height={half * 2} rx={corner} fill={fill} style={hollowStyle} />
-    {arrow}
-  </>;
-}
-
 type SonarProps = { shown: ShownTrain[]; positions: ReadonlyMap<string, Point>; radius: number; isStale: boolean };
 
 // Sonar marks the reported station of each live, stopped train, never the train itself.
@@ -167,13 +137,18 @@ export const TrainLayer = memo(function TrainLayer({
   const shown = useMemo(() => trainsOnLine(trains, focusedRouteId, Date.now()), [trains, focusedRouteId]);
   const sizes = mapSizes(scale, true);
   const markerHalf = (sizes.dotRadii[1] * 1.1) / scale;
+  // The marker is a train car seen from above, a bit under twice as long as it is tall.
+  const markerLength = markerHalf * 2.6;
+  const markerHeight = markerLength * 0.58;
   const outline = sizes.dotOutline / scale;
   const trailRadius = (sizes.lineWidth * 0.32) / scale;
   const trailSpacing = markerHalf * 1.3;
+  // Moves the first trail dot back by the extra length the car has over the old square.
+  const trailStart = (markerLength - markerHalf * 2) / 2;
   // Dash lengths in map units, so the dashes look the same at every zoom.
   const dash = `${outline * 2} ${outline * 1.5}`;
   // Clear the biggest station dot, plus a small gap.
-  const pastStation = (sizes.dotRadii[2] + sizes.dotOutline) / scale + markerHalf + 2 / scale;
+  const pastStation = (sizes.dotRadii[2] + sizes.dotOutline) / scale + markerLength / 2 + 2 / scale;
   const lanePaths = useMemo(() => new Map<string, Point[] | null>(), [lookup, positions, curves, laneGap]);
   const placement: Placement = { lookup, positions, curves, laneGap, pastStation, lanePaths };
   // The ticking timer reads the latest placement without restarting on every render.
@@ -226,16 +201,17 @@ export const TrainLayer = memo(function TrainLayer({
     if (isLive && placed.moving) {
       for (let index = 1; index <= TRAIL_DOTS; index += 1) {
         const fade = 1 - index / (TRAIL_DOTS + 1);
-        trail.push(<circle key={index} className="train-layer__trail" cx={-index * trailSpacing} cy={0} r={trailRadius} opacity={fade} />);
+        trail.push(<circle key={index} className="train-layer__trail" cx={-trailStart - index * trailSpacing} cy={0} r={trailRadius} opacity={fade} />);
       }
     }
     let ring = null;
     if (train.tripId === selectedTripId) {
-      const ringHalf = markerHalf + outline * 3;
-      ring = <rect className="train-layer__selected" x={-ringHalf} y={-ringHalf} width={ringHalf * 2} height={ringHalf * 2} rx={ringHalf * 0.35} />;
+      const ringHalfLength = markerLength / 2 + outline * 3;
+      const ringHalfHeight = markerHeight / 2 + outline * 3;
+      ring = <rect className="train-layer__selected" x={-ringHalfLength} y={-ringHalfHeight} width={ringHalfLength * 2} height={ringHalfHeight * 2} rx={ringHalfHeight * 0.5} />;
     }
     // An invisible square at least 24px across, so a small marker is still easy to tap.
-    const hitHalf = Math.max(markerHalf * 1.6, 12 / scale);
+    const hitHalf = Math.max(markerLength * 0.55, 12 / scale);
     markers.push(<g
       key={train.tripId}
       className="train-layer__train"
@@ -259,7 +235,7 @@ export const TrainLayer = memo(function TrainLayer({
       <rect className="train-layer__hit" x={-hitHalf} y={-hitHalf} width={hitHalf * 2} height={hitHalf * 2} />
       {trail}
       {ring}
-      <MarkerShape half={markerHalf} color={color} isLive={isLive} hasDirection={spot.direction !== null} dash={dash} />
+      <TrainMarkerShape length={markerLength} color={color} isHollow={!isLive} dash={dash} />
     </g>);
   }
 

@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Complex, Place } from "../api/types.ts";
 import { buildStationGroups } from "../stationGroups.ts";
+import type { StationSearchOption } from "./stationSearch.ts";
 import {
   buildStationOptions,
   matchStationOption,
   shortPlaceAddress,
   submitSearchQuery,
   submitStationQuery,
+  suggestStations,
 } from "./stationSearch.ts";
 
 function makeComplex(
@@ -65,6 +67,7 @@ test("buildStationOptions builds one option per group and disambiguates only sha
   const penn = options.find((option) => option.groupId === "164+318");
   assert.equal(penn?.label, "34 St-Penn Station");
   assert.equal(penn?.routeCount, 6);
+  assert.deepEqual(penn?.routeIds, ["A", "C", "E", "1", "2", "3"]);
 });
 
 test("buildStationOptions combines a group's lines when another group shares its name", () => {
@@ -118,6 +121,65 @@ test("submitSearchQuery searches places only for nonblank unmatched text", () =>
   });
   assert.deepEqual(submitSearchQuery(" \t\n ", options), { kind: "nothing" });
   assert.deepEqual(submitSearchQuery("", []), { kind: "nothing" });
+});
+
+function suggestedLabels(query: string, options: StationSearchOption[], limit = 8): string[] {
+  const labels: string[] = [];
+  for (const option of suggestStations(query, options, limit)) {
+    labels.push(option.label);
+  }
+  return labels;
+}
+
+function makeOption(label: string): StationSearchOption {
+  return { groupId: label, label, name: label, routeIds: [], routeCount: 0 };
+}
+
+test("suggestStations puts label starts first, then word starts, then other matches", () => {
+  const options = [
+    makeOption("Canal St"),
+    makeOption("Grand Central-42 St"),
+    makeOption("Central Park North"),
+    makeOption("Central Av"),
+    makeOption("Bedford Central"),
+    makeOption("Concentral"),
+  ];
+  assert.deepEqual(suggestedLabels("central", options), [
+    "Central Park North",
+    "Central Av",
+    "Grand Central-42 St",
+    "Bedford Central",
+    "Concentral",
+  ]);
+});
+
+test("suggestStations treats a dash, slash, or bracket as a word break", () => {
+  const options = [makeOption("Atlantic Av-Barclays Ctr"), makeOption("Court Sq"), makeOption("Bar Cars (X)")];
+  assert.deepEqual(suggestedLabels("barclays", options), ["Atlantic Av-Barclays Ctr"]);
+  assert.deepEqual(suggestedLabels("x", options), ["Bar Cars (X)"]);
+  assert.deepEqual(suggestedLabels("sq", options), ["Court Sq"]);
+});
+
+test("suggestStations ignores case and surrounding spaces", () => {
+  const options = buildStationOptions(sampleGroups);
+  assert.deepEqual(suggestedLabels("  PENN ", options), ["34 St-Penn Station"]);
+  assert.deepEqual(suggestedLabels("23 st (r", options), ["23 St (R, W)"]);
+});
+
+test("suggestStations returns nothing for an empty or blank query", () => {
+  const options = buildStationOptions(sampleGroups);
+  assert.deepEqual(suggestStations("", options, 8), []);
+  assert.deepEqual(suggestStations(" \t ", options, 8), []);
+});
+
+test("suggestStations stops at the limit", () => {
+  const options: StationSearchOption[] = [];
+  for (let number = 1; number <= 12; number += 1) {
+    options.push(makeOption(`Av ${number}`));
+  }
+  assert.equal(suggestStations("av", options, 8).length, 8);
+  assert.deepEqual(suggestedLabels("av", options, 3), ["Av 1", "Av 2", "Av 3"]);
+  assert.equal(suggestStations("zzz", options, 8).length, 0);
 });
 
 function makePlace(name: string, label: string): Place {

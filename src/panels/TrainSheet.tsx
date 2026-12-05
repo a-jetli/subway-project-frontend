@@ -2,7 +2,6 @@ import type { Train } from "../api/types.ts";
 import { formatClockTime, formatMinutesAway, minutesUntil } from "../time.ts";
 import { lastReportText, placementText, reportTimeText, trainDirectionText, trainHeading } from "../trains/trainDescription.ts";
 import { LineMark } from "./LineMark.tsx";
-import "./Sheet.css";
 import "./TrainSheet.css";
 
 type TrainSheetProps = {
@@ -76,19 +75,19 @@ export function TrainSheet({ routeId, train, nowMs, isStale, onBack, onClose }: 
     body = <TrainDetails train={train} nowMs={nowMs} isStale={isStale} />;
   }
 
-  return <aside className="sheet" aria-label={label}>
-    <div className="sheet__header">
-      <div className="sheet__heading">
-        <div className="sheet__title-row">
+  return <aside className="panel" aria-label={label}>
+    <div className="panel__header">
+      <div className="panel__heading">
+        <div className="panel__title-row">
           <LineMark routeId={routeId} size="large" />
-          <h2 className="sheet__title">{title}</h2>
+          <h2 className="panel__title">{title}</h2>
         </div>
       </div>
-      <div className="sheet__buttons">
-        <button type="button" className="sheet__button" onClick={onBack}>Line</button>
-        <button type="button" className="sheet__button sheet__button--close" onClick={onClose} aria-label="Close train">×</button>
+      <div className="panel__buttons">
+        <button type="button" className="panel__button" onClick={onBack}>Line</button>
+        <button type="button" className="panel__close" onClick={onClose} aria-label="Close train">×</button>
       </div>
     </div>
-    <div className="sheet__body">{body}</div>
+    <div className="panel__body">{body}</div>
   </aside>;
 }

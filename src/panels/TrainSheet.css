@@ -1,34 +1,29 @@
 .train-sheet__section {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.train-sheet__section:last-child {
-  border-bottom: none;
+  gap: var(--space-1);
+  padding: var(--space-3) 0 0;
 }
 
 .train-sheet__label {
-  font-size: var(--text-floor);
-  font-weight: 600;
-  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-text-muted);
 }
 
 .train-sheet__value {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: var(--text-body);
+  font-weight: 400;
+  color: var(--color-text);
 }
 
 .train-sheet__line {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  font-weight: 600;
+  gap: var(--space-2);
+  font-size: var(--text-body);
+  color: var(--color-text);
 }
 
 /* design.md, Three kinds of time: predicted times use "~" with a dotted underline. */
@@ -38,10 +33,10 @@
 }
 
 .train-sheet__estimate--stale {
-  color: var(--color-amber);
+  color: var(--color-warning);
 }
 
 .train-sheet__muted {
-  font-size: var(--text-floor);
-  color: var(--color-muted);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
 }

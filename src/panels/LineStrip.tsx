@@ -1,21 +1,29 @@
 import { memo, useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain } from "../trains/positionEstimate.ts";
+import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
 import { trainHeading } from "../trains/trainDescription.ts";
-import { LineMark } from "./LineMark.tsx";
+import { LineMarks } from "./LineMark.tsx";
 import { stripTrainSpot } from "./lineStrip.ts";
 import type { StripEdge, StripLayout, StripTrainSpot } from "./lineStrip.ts";
 import type { StationInfo } from "./LineSheet.tsx";
 import "./LineStrip.css";
+import { distinctRouteIds } from "./stationSearch.ts";
 
-// Sizes in pixels. Each lane holds two tracks: the left one toward the first row, the
-// right one toward the last (design.md, Panels: the two-track strip).
-const ROW_HEIGHT = 32;
-const LANE_WIDTH = 30;
-const TRACK_OFFSET = 6;
-const STRIP_PADDING = 12;
-const MARKER_HALF = 5;
+// Sizes in pixels. Each lane is one bold line drawn like the map's: stops are white dots with an
+// ink outline. Trains ride beside the line: on the left heading toward the first row, on the right
+// toward the last, so the arrow and the side agree (design.md, Panels: the line strip).
+const ROW_HEIGHT = 36;
+const LANE_WIDTH = 44;
+const LINE_WIDTH = 5;
+const STOP_RADIUS = 5;
+const MARKER_HALF = 6;
+// Nose to tail; the car is 58% as tall, so it is 14 long by 8 wide on the strip.
+const STRIP_TRAIN_LENGTH = 14;
+const TRAIN_OFFSET = 13;
+const STRIP_PADDING = 4;
 
 type LineStripProps = {
   routeId: string;
@@ -31,7 +39,7 @@ type LineStripProps = {
 };
 
 function laneCenter(lane: number): number {
-  return STRIP_PADDING + TRACK_OFFSET + lane * LANE_WIDTH;
+  return STRIP_PADDING + TRAIN_OFFSET + MARKER_HALF + lane * LANE_WIDTH;
 }
 
 function rowCenter(row: number): number {
@@ -40,16 +48,16 @@ function rowCenter(row: number): number {
 
 function sideOffset(side: StripTrainSpot["side"]): number {
   if (side === "left") {
-    return -TRACK_OFFSET;
+    return -TRAIN_OFFSET;
   }
-  return TRACK_OFFSET;
+  return TRAIN_OFFSET;
 }
 
 // Straight down within a lane. Between lanes, the bend sits next to the main-side row:
 // right after a split, right before a merge.
-function edgePath(edge: StripEdge, offset: number): string {
-  const fromX = laneCenter(edge.fromLane) + offset;
-  const toX = laneCenter(edge.toLane) + offset;
+function edgePath(edge: StripEdge): string {
+  const fromX = laneCenter(edge.fromLane);
+  const toX = laneCenter(edge.toLane);
   const fromY = rowCenter(edge.fromRow);
   const toY = rowCenter(edge.toRow);
   if (fromX === toX) {
@@ -72,7 +80,7 @@ type StripTrainProps = {
   onSelect: () => void;
 };
 
-// The map's train block, drawn small: an arrow up for the left track, down for the right.
+// The map's train car, drawn small: nose up for the left track, nose down for the right.
 function StripTrain({ train, spot, color, isLive, onSelect }: StripTrainProps) {
   const x = laneCenter(spot.lane) + sideOffset(spot.side);
   const y = rowCenter(spot.row);
@@ -81,12 +89,10 @@ function StripTrain({ train, spot, color, isLive, onSelect }: StripTrainProps) {
     angle = -90;
   }
   let className = "line-strip__train";
-  let fill = color;
-  let arrowFill = "var(--color-ink)";
+  let label = trainHeading(train);
   if (!isLive) {
     className += " line-strip__train--hollow";
-    fill = "var(--color-ink)";
-    arrowFill = color;
+    label = `${label}. No live report: not heard from in 2 hours, or not on its way yet`;
   }
   const half = MARKER_HALF;
   return <g
@@ -94,11 +100,11 @@ function StripTrain({ train, spot, color, isLive, onSelect }: StripTrainProps) {
     style={{ transform: `translate(${x}px, ${y}px) rotate(${angle}deg)` }}
     onClick={onSelect}
     role="button"
-    aria-label={trainHeading(train)}
+    aria-label={label}
   >
+    <title>{label}</title>
     <rect className="line-strip__train-hit" x={-half * 2} y={-half * 2} width={half * 4} height={half * 4} />
-    <rect className="line-strip__train-block" x={-half} y={-half} width={half * 2} height={half * 2} rx={1.5} fill={fill} stroke={color} />
-    <path d={`M ${-half * 0.35} ${-half * 0.6} L ${half * 0.55} 0 L ${-half * 0.35} ${half * 0.6} Z`} fill={arrowFill} />
+    <TrainMarkerShape length={STRIP_TRAIN_LENGTH} color={color} isHollow={!isLive} dash="2.5 2" />
   </g>;
 }
 
@@ -119,9 +125,10 @@ function placeTrains(trains: Train[], routeId: string, layout: StripLayout, rowO
   return placed;
 }
 
+// Express variants fold into their line (7X shows as 7) so the row has room for the station name.
 function transferRouteIds(info: StationInfo, routeId: string): string[] {
   const others: string[] = [];
-  for (const otherRouteId of info.complex.routeIds) {
+  for (const otherRouteId of distinctRouteIds(info.complex.routeIds)) {
     if (otherRouteId !== routeId) {
       others.push(otherRouteId);
     }
@@ -139,20 +146,18 @@ const StripTracks = memo(function StripTracks({ layout, color }: StripTracksProp
   const tracks = [];
   for (const edge of layout.edges) {
     const key = `${edge.fromRow}-${edge.toRow}`;
-    tracks.push(<path key={`${key}-left`} d={edgePath(edge, -TRACK_OFFSET)} />);
-    tracks.push(<path key={`${key}-right`} d={edgePath(edge, TRACK_OFFSET)} />);
+    tracks.push(<path key={key} d={edgePath(edge)} />);
   }
 
   const dots = [];
   for (let row = 0; row < layout.rows.length; row += 1) {
     const x = laneCenter(layout.rows[row].lane);
     const y = rowCenter(row);
-    dots.push(<circle key={`${row}-left`} cx={x - TRACK_OFFSET} cy={y} r={2.5} />);
-    dots.push(<circle key={`${row}-right`} cx={x + TRACK_OFFSET} cy={y} r={2.5} />);
+    dots.push(<circle key={row} cx={x} cy={y} r={STOP_RADIUS} />);
   }
 
   return <>
-    <g stroke={color} className="line-strip__track">{tracks}</g>
+    <g stroke={color} strokeWidth={LINE_WIDTH} className="line-strip__track">{tracks}</g>
     <g className="line-strip__dots">{dots}</g>
   </>;
 });
@@ -182,7 +187,7 @@ const StripRows = memo(function StripRows({
     item?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedRow]);
 
-  return <ol ref={listRef} className="line-strip__rows" style={{ paddingLeft: width }}>
+  return <ol ref={listRef} className="line-strip__rows">
     {layout.rows.map((row, index) => {
       const station = stationsById.get(row.stationId);
       let name = row.stationId;
@@ -198,9 +203,9 @@ const StripRows = memo(function StripRows({
       return <li key={row.stationId} className={className}>
         <button type="button" className="line-strip__row-button" onClick={() => onSelectRow(index)}>
           <span className="line-strip__name">{name}</span>
-          <span className="line-strip__transfers">
-            {others.map((otherRouteId) => <LineMark key={otherRouteId} routeId={otherRouteId} size="small" />)}
-          </span>
+          {others.length > 0 && <span className="line-strip__transfers">
+            <LineMarks routeIds={others} />
+          </span>}
         </button>
       </li>;
     })}
@@ -211,7 +216,7 @@ export function LineStrip({
   routeId, layout, rowOf, stationsById, trains, nowMs, isStale, selectedRow, onSelectRow, onSelectTrain,
 }: LineStripProps) {
   const color = lineColor(routeId);
-  const width = laneCenter(layout.laneCount - 1) + TRACK_OFFSET + STRIP_PADDING;
+  const width = laneCenter(layout.laneCount - 1) + TRAIN_OFFSET + MARKER_HALF + STRIP_PADDING;
   const height = layout.rows.length * ROW_HEIGHT;
   const placed = placeTrains(trains, routeId, layout, rowOf, nowMs);
 
@@ -219,7 +224,11 @@ export function LineStrip({
   for (const { train, spot, isLive } of placed) {
     if (isLive && train.status === "STOPPED_AT") {
       const x = laneCenter(spot.lane) + sideOffset(spot.side);
-      sonars.push(<circle key={train.tripId} className="line-strip__sonar" cx={x} cy={rowCenter(spot.row)} r={6} />);
+      // Moved by a transform with the train's own 1s glide, so the pulse arrives with the train
+      // instead of jumping to the stop ahead of it.
+      sonars.push(<div key={train.tripId} className="line-strip__sonar-spot" style={{ transform: `translate(${x}px, ${rowCenter(spot.row)}px)` }}>
+        <span className="line-strip__sonar" />
+      </div>);
     }
   }
 
@@ -228,10 +237,12 @@ export function LineStrip({
     sonarClass += " line-strip__sonars--stale";
   }
 
-  return <div className="line-strip">
+  // The pulses are HTML rings in their own layer, not SVG: the browser animates them on the
+  // graphics card, so the tall strip and the rows under it don't repaint every frame.
+  return <div className="line-strip" style={{ "--strip-width": `${width}px` } as CSSProperties}>
+    <div className={sonarClass} aria-hidden="true">{sonars}</div>
     <svg className="line-strip__tracks" width={width} height={height}>
       <StripTracks layout={layout} color={color} />
-      <g className={sonarClass}>{sonars}</g>
       <g>
         {placed.map(({ train, spot, isLive }) => <StripTrain
           key={train.tripId}

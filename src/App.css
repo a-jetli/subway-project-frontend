@@ -25,6 +25,20 @@
   pointer-events: none;
 }
 
+/* Search, then the lines or the trip steps, on one surface. */
+.left-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--panel-edge);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
 .right-sheet {
   position: absolute;
   top: var(--panel-inset);
@@ -38,13 +52,14 @@
   animation: sheet-slide-in-right var(--sheet-transition-ms) ease-out;
 }
 
-/* Centered under the free map area, above the zoom and status row (design.md, Stop slider). */
+/* Phone only: the stop slider stands in for the line sheet, in the sheet's place at the bottom
+   (design.md, Stop slider). App renders it only at phone width. */
 .stop-slider-slot {
   position: absolute;
-  bottom: calc(var(--panel-inset) + var(--bottom-bar-height, 52px) + var(--panel-gap));
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--credit-height, 26px) + 14px);
   display: flex;
-  justify-content: center;
-  padding: 0 var(--panel-inset);
   z-index: 15;
   pointer-events: none;
 }
@@ -81,15 +96,10 @@
     animation: sheet-slide-in-bottom var(--sheet-transition-ms) ease-out;
   }
 
-  .right-sheet > .station-board,
-  .right-sheet > .sheet {
+  .right-sheet > .panel {
     max-height: 48vh;
   }
 
-  /* Parked for the phone UI pass (TODO.md): the slider would cover most of the map. */
-  .stop-slider-slot {
-    display: none;
-  }
 
   @keyframes sheet-slide-in-bottom {
     from {

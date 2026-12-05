@@ -1,10 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import { ApiHttpError, fetchPlaces } from "../api/client.ts";
 import type { Place } from "../api/types.ts";
-import { matchStationOption, shortPlaceAddress, submitSearchQuery } from "./stationSearch.ts";
+import { LineMarks } from "./LineMark.tsx";
+import {
+  matchStationOption,
+  shortPlaceAddress,
+  submitSearchQuery,
+  suggestStations,
+} from "./stationSearch.ts";
 import type { StationSearchOption } from "./stationSearch.ts";
 import "./SearchField.css";
+
+const MAX_SUGGESTIONS = 8;
 
 type SearchFieldProps = {
   options: StationSearchOption[];
@@ -20,7 +28,7 @@ type SearchFieldProps = {
   onEscape: () => void;
 };
 
-// One search box: station names autofill from a datalist while typing, and Enter on any other text
+// One search box: matching station names list under the box while typing, and Enter on any other text
 // asks /api/places once and lists what it found under the box.
 export function SearchField({
   options,
@@ -38,18 +46,28 @@ export function SearchField({
   const [status, setStatus] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const requestCounterRef = useRef(0);
-  const datalistId = useId();
-  // Memoized so App's 1-second clock doesn't reconcile ~400 station <option> nodes every tick.
-  const datalist = useMemo(
-    () => (
-      <datalist id={datalistId}>
-        {options.map((option) => (
-          <option key={option.groupId} value={option.label} />
-        ))}
-      </datalist>
-    ),
-    [datalistId, options],
-  );
+  const listboxId = useId();
+  const [isFocused, setIsFocused] = useState(false);
+  // Set by Escape and Tab; the next typed character brings the list back.
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  const alreadyPicked = matchStationOption(query, options) !== null;
+  let suggestions: StationSearchOption[] = [];
+  if (!alreadyPicked && places.length === 0) {
+    suggestions = suggestStations(query, options, MAX_SUGGESTIONS);
+  }
+  const showSuggestions = isFocused && !suggestionsDismissed && suggestions.length > 0;
+  let activeOptionId: string | undefined;
+  if (showSuggestions && activeIndex >= 0) {
+    activeOptionId = optionId(listboxId, activeIndex);
+  }
+
+  useEffect(() => {
+    if (activeOptionId !== undefined) {
+      document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeOptionId]);
 
   useEffect(() => {
     if (autoFocus) {
@@ -68,6 +86,8 @@ export function SearchField({
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const nextValue = event.target.value;
+    setSuggestionsDismissed(false);
+    setActiveIndex(-1);
     resetPlaceSearch();
     onQueryChange(nextValue);
     const exactMatch = matchStationOption(nextValue, options);
@@ -115,6 +135,13 @@ export function SearchField({
     }
   }
 
+  function pickSuggestion(option: StationSearchOption) {
+    resetPlaceSearch();
+    setActiveIndex(-1);
+    onQueryChange(option.label);
+    onPickStation(option.groupId);
+  }
+
   function pickPlace(place: Place) {
     resetPlaceSearch();
     onQueryChange(place.name);
@@ -128,7 +155,57 @@ export function SearchField({
     inputRef.current?.focus();
   }
 
+  function moveActiveRow(step: number) {
+    const rowCount = suggestions.length;
+    const lastRow = rowCount - 1;
+    let next = activeIndex + step;
+    if (activeIndex === -1 && step < 0) {
+      next = lastRow;
+    } else if (next > lastRow) {
+      next = 0;
+    } else if (next < 0) {
+      next = lastRow;
+    }
+    setActiveIndex(next);
+  }
+
+  function handleSuggestionKey(event: KeyboardEvent<HTMLElement>): boolean {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveActiveRow(1);
+      return true;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveActiveRow(-1);
+      return true;
+    }
+    if (event.key === "Enter" && activeIndex >= 0 && activeIndex < suggestions.length) {
+      event.preventDefault();
+      pickSuggestion(suggestions[activeIndex]);
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setSuggestionsDismissed(true);
+      setActiveIndex(-1);
+      return true;
+    }
+    if (event.key === "Tab") {
+      setSuggestionsDismissed(true);
+      setActiveIndex(-1);
+    }
+    return false;
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (showSuggestions) {
+      const handled = handleSuggestionKey(event);
+      if (handled) {
+        return;
+      }
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -150,11 +227,20 @@ export function SearchField({
           ref={inputRef}
           type="search"
           className="search-field__input"
-          list={datalistId}
+          role="combobox"
+          aria-expanded={showSuggestions}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeOptionId}
           placeholder={placeholder}
           aria-label={placeholder}
           value={query}
           onChange={handleChange}
+          onFocus={() => {
+            setIsFocused(true);
+            setSuggestionsDismissed(false);
+          }}
+          onBlur={() => setIsFocused(false)}
           autoComplete="off"
         />
         {showClear && (
@@ -163,11 +249,17 @@ export function SearchField({
           </button>
         )}
         {goLabel !== null && <GoButton label={goLabel} />}
-        {datalist}
       </form>
       <p className="search-field__status" role="status" aria-live="polite" aria-atomic="true">
         {status}
       </p>
+      <StationSuggestions
+        listboxId={listboxId}
+        suggestions={suggestions}
+        visible={showSuggestions}
+        activeIndex={activeIndex}
+        onPick={pickSuggestion}
+      />
       {places.length > 0 && <PlaceResults places={places} onPickPlace={pickPlace} />}
     </div>
   );
@@ -193,6 +285,53 @@ function GoButton({ label }: GoButtonProps) {
           strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
+  );
+}
+
+function optionId(listboxId: string, index: number): string {
+  return `${listboxId}-option-${index}`;
+}
+
+type StationSuggestionsProps = {
+  listboxId: string;
+  suggestions: StationSearchOption[];
+  visible: boolean;
+  activeIndex: number;
+  onPick: (option: StationSearchOption) => void;
+};
+
+// Always rendered so the input's aria-controls points at a real element; hidden when closed.
+function StationSuggestions({ listboxId, suggestions, visible, activeIndex, onPick }: StationSuggestionsProps) {
+  return (
+    <ul id={listboxId} className="search-field__suggestions" role="listbox" aria-label="Stations" hidden={!visible}>
+      {visible &&
+        suggestions.map((option, index) => {
+          const isActive = index === activeIndex;
+          let className = "search-field__suggestion";
+          if (isActive) {
+            className = `${className} search-field__suggestion--active`;
+          }
+          return (
+            <li
+              key={option.groupId}
+              id={optionId(listboxId, index)}
+              role="option"
+              aria-selected={isActive}
+              className={className}
+              // preventDefault keeps focus in the input, so the list doesn't close on blur before the pick.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                onPick(option);
+              }}
+            >
+              <span className="search-field__suggestion-label">{option.label}</span>
+              <span className="search-field__suggestion-marks">
+                <LineMarks routeIds={option.routeIds} />
+              </span>
+            </li>
+          );
+        })}
+    </ul>
   );
 }
 

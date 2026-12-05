@@ -37,7 +37,6 @@ export function TripSummary({ status, startName, destinationName, nowMs, onPlanA
   return (
     <section className="trip-summary" aria-label={`Trip to ${destinationName}`}>
       <div className="trip-summary__header" aria-live="polite">
-        <p className="trip-summary__to">To {destinationName}</p>
         <TripSummaryHeadline status={status} nowMs={nowMs} onPlanAgain={onPlanAgain} />
       </div>
       {details}
@@ -92,7 +91,7 @@ function TripSummaryDetails({ journey, closuresAvoided, startName, destinationNa
           <p className="trip-summary__step-detail">{arrivalText}</p>
         </li>
       </ol>
-      <p className="trip-summary__note">Times from the planned timetable, not live trains.</p>
+      <p className="trip-summary__note">Timetable times, not live trains.</p>
       {closuresAvoided.map((headline) => (
         <p key={headline} className="trip-summary__closure">Avoids a closure: {headline}</p>
       ))}
@@ -138,8 +137,16 @@ function TripStepBody({ step }: TripStepBodyProps) {
           {toward}
         </div>
       </div>
-      <p className="trip-summary__board">Board at {step.fromName}, {step.departureText}</p>
-      <p className="trip-summary__ride-to">Ride to {step.toName}</p>
+      {/* A small timetable: labels, then the station names lined up in one column, then the times,
+          so a rider can run their eye straight down to where they get on and off. */}
+      <dl className="trip-summary__stops">
+        <dt className="trip-summary__stop-label">Board</dt>
+        <dd className="trip-summary__stop-name">{step.fromName}</dd>
+        <dd className="trip-summary__stop-time">{step.departureText}</dd>
+        <dt className="trip-summary__stop-label">Get off</dt>
+        <dd className="trip-summary__stop-name">{step.toName}</dd>
+        <dd className="trip-summary__stop-time">{step.arrivalText}</dd>
+      </dl>
       <p className="trip-summary__step-detail">{step.minutes} min, {stopsText}</p>
     </>
   );

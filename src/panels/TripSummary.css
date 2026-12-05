@@ -1,68 +1,49 @@
 .trip-summary {
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  background-color: var(--color-ink);
-  color: var(--color-on-sign);
-  border-radius: var(--radius-panel);
-  border-left: 4px solid var(--color-trip-pink);
+  border-top: 1px solid var(--color-rule);
   pointer-events: auto;
-  font-family: var(--font-body);
   overflow-wrap: anywhere;
 }
 
 .trip-summary__header {
   flex-shrink: 0;
-  padding: 12px;
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.trip-summary__to {
-  color: var(--color-muted);
-  font-size: var(--text-floor);
-  font-weight: 600;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-rule);
 }
 
 .trip-summary__arrive {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 800;
+  font-size: var(--text-display);
+  font-weight: 700;
   line-height: 1.1;
 }
 
 .trip-summary__detail {
-  margin-top: 4px;
-  font-size: var(--control-floor);
+  margin-top: var(--space-1);
+  font-size: var(--text-body);
   line-height: 1.35;
 }
 
 .trip-summary__plan-again {
-  margin-top: 10px;
+  margin-top: var(--space-2);
   min-height: 34px;
-  padding: 6px 14px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background-color: var(--color-trip-pink);
-  color: var(--color-on-sign);
-  font-size: var(--control-floor);
-  font-weight: 700;
+  color: white;
+  font-size: var(--text-body);
+  font-weight: 600;
   cursor: pointer;
-  transition: transform 120ms ease-out, filter 120ms ease-out;
-}
-
-.trip-summary__plan-again:hover {
-  filter: brightness(1.1);
-}
-
-.trip-summary__plan-again:active {
-  transform: scale(0.96);
 }
 
 .trip-summary__detail--problem {
-  color: var(--color-amber);
+  color: var(--color-warning);
   font-weight: 600;
 }
 
@@ -70,8 +51,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 12px 12px;
-  scrollbar-color: var(--color-raised) transparent;
+  padding: var(--space-3);
+  scrollbar-color: var(--color-hover) transparent;
   scrollbar-width: thin;
 }
 
@@ -83,8 +64,8 @@
 
 .trip-summary__step {
   position: relative;
-  padding: 0 0 20px 26px;
-  font-size: var(--control-floor);
+  padding: 0 0 var(--space-5) var(--space-5);
+  font-size: var(--text-body);
   line-height: 1.35;
 }
 
@@ -105,18 +86,18 @@
   width: 10px;
   height: 10px;
   border: 2px solid var(--color-trip-pink);
-  border-radius: 50%;
-  background-color: var(--color-ink);
+  border-radius: var(--radius-mark);
+  background-color: var(--color-panel);
 }
 
 .trip-summary__step--walk::before,
 .trip-summary__step--change::before {
-  border-left: 2px dashed var(--color-muted);
+  border-left: 2px dashed var(--color-text-muted);
 }
 
 .trip-summary__step--walk::after,
 .trip-summary__step--change::after {
-  border: 2px dotted var(--color-muted);
+  border: 2px dotted var(--color-text-muted);
 }
 
 .trip-summary__step--arrival {
@@ -134,7 +115,7 @@
 .trip-summary__ride-heading {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .trip-summary__ride-heading .line-mark {
@@ -142,45 +123,29 @@
 }
 
 .trip-summary__step-title {
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 600;
-}
-
-.trip-summary__toward {
-  margin-top: 2px;
-  color: var(--color-muted);
-  font-size: var(--control-floor);
-}
-
-.trip-summary__board {
-  margin-top: 8px;
-}
-
-.trip-summary__ride-to {
-  margin-top: 4px;
 }
 
 .trip-summary__step-detail,
 .trip-summary__note,
 .trip-summary__closure {
-  color: var(--color-muted);
-  font-size: var(--text-floor);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
   line-height: 1.35;
 }
 
 .trip-summary__step-detail {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .trip-summary__note {
-  margin-top: 16px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-divider);
+  margin-top: var(--space-4);
 }
 
 .trip-summary__closure {
-  margin-top: 6px;
-  color: var(--color-amber);
+  margin-top: var(--space-2);
+  color: var(--color-warning);
 }
 
 /* Parked for the phone UI pass (TODO.md, "Show steps"): until then the steps scroll inside a
@@ -189,4 +154,47 @@
   .trip-summary {
     max-height: 38vh;
   }
+}
+
+/* Under "Take the Q": where it goes, at full body size so it can be read at a glance. */
+.trip-summary__toward {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-body);
+}
+
+/* Board and get-off rows as a small timetable. Names share one column so the eye runs straight
+   down them; times sit right-aligned in their own column with tabular numbers. */
+.trip-summary__stops {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: baseline;
+  margin: var(--space-3) 0 0;
+}
+
+.trip-summary__stops dd {
+  margin: 0;
+}
+
+.trip-summary__stop-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.trip-summary__stop-name {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.3;
+  /* A long name breaks into even halves instead of leaving "Ctr" alone on the second line. */
+  text-wrap: balance;
+}
+
+.trip-summary__stop-time {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  text-align: right;
+  white-space: nowrap;
 }

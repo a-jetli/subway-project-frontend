@@ -3,7 +3,7 @@ import { ApiHttpError, fetchArrivals } from "../api/client.ts";
 import type { Arrival, Arrivals, Complex, Line } from "../api/types.ts";
 import type { StationGroup } from "../stationGroups.ts";
 import { POLL_INTERVAL_MS, formatClockTime, formatMinutesAway, minutesUntil } from "../time.ts";
-import { LineMark } from "./LineMark.tsx";
+import { LineMark, LineMarks } from "./LineMark.tsx";
 import { buildPathsByRouteId, prepareArrivalGroups, selectArrivalGroups } from "./arrivalGroups.ts";
 import type { DirectedRoutePaths, ShownTimeSources } from "./arrivalGroups.ts";
 import "./StationBoard.css";
@@ -23,48 +23,28 @@ type StationBoardProps = {
 type ArrivalTimeSlotProps = {
   arrival: Arrival;
   earlyEndName: string | null;
-  isPrimary: boolean;
   isStale: boolean;
   nowMs: number;
 };
 
-function ArrivalTimeSlot({
-  arrival,
-  earlyEndName,
-  isPrimary,
-  isStale,
-  nowMs,
-}: ArrivalTimeSlotProps) {
+function ArrivalTimeSlot({ arrival, earlyEndName, isStale, nowMs }: ArrivalTimeSlotProps) {
   const minutes = minutesUntil(arrival.time, nowMs);
   const minutesText = formatMinutesAway(minutes);
   const clockText = formatClockTime(new Date(arrival.time));
 
   const isLive = arrival.source === "LIVE";
 
-  let sourceTag: string | null = null;
-  if (arrival.source === "SCHEDULED") {
-    sourceTag = "schedule";
-  } else if (arrival.source === "UNASSIGNED") {
-    sourceTag = "planned";
-  }
-
-  let minutesClass = "station-board__minutes";
-  if (isPrimary) {
-    minutesClass = `${minutesClass} station-board__minutes--primary`;
-  }
+  let minutesClass = "station-board__minutes station-board__minutes--timetable";
   if (isLive && isStale) {
-    minutesClass = `${minutesClass} station-board__minutes--amber`;
+    minutesClass = "station-board__minutes station-board__minutes--live station-board__minutes--stale";
   } else if (isLive) {
-    minutesClass = `${minutesClass} station-board__minutes--live`;
-  } else {
-    minutesClass = `${minutesClass} station-board__minutes--timetable`;
+    minutesClass = "station-board__minutes station-board__minutes--live";
   }
 
   return (
     <div className="station-board__slot">
       <span className={minutesClass}>{minutesText}</span>
       <span className="station-board__clock">{clockText}</span>
-      {sourceTag !== null && <span className="station-board__tag">{sourceTag}</span>}
       {earlyEndName !== null && (
         <span className="station-board__early">ends {earlyEndName}</span>
       )}
@@ -72,49 +52,15 @@ function ArrivalTimeSlot({
   );
 }
 
-type ArrivalKeyProps = {
-  shownSources: ShownTimeSources;
-  isStale: boolean;
-};
+type TimeFootnoteProps = { shownSources: ShownTimeSources };
 
-function ArrivalKey({ shownSources, isStale }: ArrivalKeyProps) {
-  const hasAny = shownSources.live || shownSources.scheduled || shownSources.unassigned;
-  if (!hasAny) {
+function TimeFootnote({ shownSources }: TimeFootnoteProps) {
+  const hasGreyTime = shownSources.scheduled || shownSources.unassigned;
+  if (!hasGreyTime) {
     return null;
   }
-
-  let liveSampleClass = "station-board__key-sample station-board__key-sample--live";
-  if (isStale) {
-    liveSampleClass = "station-board__key-sample station-board__key-sample--amber";
-  }
-
   return (
-    <footer className="station-board__key" aria-label="Time key">
-      {shownSources.live && (
-        <span className="station-board__key-item">
-          <span className={liveSampleClass}>5 min</span>
-          <span className="station-board__key-label">Live train tracked by MTA</span>
-        </span>
-      )}
-      {shownSources.scheduled && (
-        <span className="station-board__key-item">
-          <span className="station-board__key-sample station-board__key-sample--timetable">
-            5 min
-          </span>
-          <span className="station-board__tag station-board__tag--inline">schedule</span>
-          <span className="station-board__key-label">Timetable, no live update</span>
-        </span>
-      )}
-      {shownSources.unassigned && (
-        <span className="station-board__key-item">
-          <span className="station-board__key-sample station-board__key-sample--timetable">
-            5 min
-          </span>
-          <span className="station-board__tag station-board__tag--inline">planned</span>
-          <span className="station-board__key-label">Timetable, no train yet</span>
-        </span>
-      )}
-    </footer>
+    <p className="panel__footnote">Bold times are live. Grey times are from the timetable.</p>
   );
 }
 
@@ -268,7 +214,7 @@ function ComplexArrivalsSection({
           {grouped.groups.map((group) => (
             <li key={group.key} className="station-board__group">
               <div className="station-board__group-left">
-                <LineMark routeId={group.routeId} size="large" />
+                <LineMark routeId={group.routeId} size="medium" />
                 <div className="station-board__label">
                   <span className="station-board__sign">{group.platformSign}</span>
                   {group.showBranchEnd && group.branchEndName !== null && (
@@ -277,12 +223,11 @@ function ComplexArrivalsSection({
                 </div>
               </div>
               <div className="station-board__times">
-                {group.arrivals.map((item, index) => (
+                {group.arrivals.map((item) => (
                   <ArrivalTimeSlot
                     key={`${item.arrival.tripId}-${item.arrival.time}`}
                     arrival={item.arrival}
                     earlyEndName={item.earlyEndName}
-                    isPrimary={index === 0}
                     isStale={isStale}
                     nowMs={nowMs}
                   />
@@ -304,9 +249,7 @@ function ComplexArrivalsSection({
     <section className="station-board__section">
       {routeIds.length > 0 && (
         <h3 className="station-board__section-header">
-          {routeIds.map((routeId) => (
-            <LineMark key={routeId} routeId={routeId} size="small" />
-          ))}
+          <LineMarks routeIds={routeIds} />
         </h3>
       )}
       {content}
@@ -404,31 +347,31 @@ export function StationBoard({
   }
 
   return (
-    <aside className="station-board" aria-label={`Arrivals for ${title}`}>
-      <div className="station-board__header">
-        <div className="station-board__heading">
-          <h2 className="station-board__title">{title}</h2>
+    <aside className="panel" aria-label={`Arrivals for ${title}`}>
+      <div className="panel__header">
+        <div className="panel__heading">
+          <h2 className="panel__title">{title}</h2>
           {headerRouteIds.length > 0 && (
             <div className="station-board__routes">
-              {headerRouteIds.map((routeId) => (
-                <LineMark key={routeId} routeId={routeId} size="small" />
-              ))}
+              <LineMarks routeIds={headerRouteIds} />
             </div>
           )}
         </div>
-        <button
-          type="button"
-          className="station-board__close"
-          onClick={onClose}
-          aria-label="Close station board"
-        >
-          ×
-        </button>
+        <div className="panel__buttons">
+          <button
+            type="button"
+            className="panel__close"
+            onClick={onClose}
+            aria-label="Close station board"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
-      <div className="station-board__body">{body}</div>
+      <div className="panel__body">{body}</div>
 
-      <ArrivalKey shownSources={combinedSources} isStale={isStale} />
+      <TimeFootnote shownSources={combinedSources} />
     </aside>
   );
 }

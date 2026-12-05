@@ -4,8 +4,8 @@
   height: 100%;
   overflow: hidden;
   background: var(--color-map-backdrop);
-  color: var(--color-ink);
-  font-family: var(--font-body);
+  color: var(--color-map-ink);
+  font-family: var(--font-ui);
 }
 
 .map-view__canvas {
@@ -33,80 +33,76 @@
   pointer-events: none;
 }
 
-/* Keeps the zoom card and compact status card aligned to the left edge without stretching. */
+/* One white surface holds the zoom buttons, the feed clock, and the help button. The stale note
+   is absolutely placed above it so the row keeps one height for App's measuring. */
 .map-view__bottom-left {
+  position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: var(--panel-gap);
+  align-items: center;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  pointer-events: none;
+  padding: var(--space-1);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  box-shadow: var(--panel-edge);
+  pointer-events: auto;
 }
 
 .map-view__controls {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-panel);
-  background: var(--color-ink);
   flex-shrink: 0;
-  pointer-events: auto;
 }
 
 .map-view__control-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 46px;
-  min-height: 46px;
-  padding: 0 8px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
-  color: var(--color-on-sign);
-  background: var(--color-ink);
+  color: var(--color-text);
+  background-color: transparent;
   font: inherit;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 140ms ease-out, transform 120ms ease-out;
+  transition: background-color var(--duration-quick) ease-out;
 }
 
 .map-view__control-btn--glyph {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--text-title);
 }
 
 .map-view__control-btn--fit {
-  padding: 0 11px;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--text-body);
 }
 
-.map-view__control-btn:hover { background: var(--color-raised); }
-.map-view__control-btn:active { transform: scale(.96); }
-.map-view__control-btn:focus-visible,
-.map-view__credit a:focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+.map-view__control-btn:hover { background-color: var(--color-hover); }
 
 .map-view__credit {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 2px 10px;
+  gap: var(--space-1) var(--space-3);
   margin-left: auto;
   min-width: 0;
-  padding: 5px 9px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-control);
-  background: var(--color-on-sign);
-  color: var(--color-ink);
-  font-size: var(--text-floor);
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  box-shadow: var(--panel-edge);
+  font-size: var(--text-small);
   line-height: 1.35;
   pointer-events: auto;
 }
 
-.map-view__credit a { color: var(--color-ink); }
+.map-view__credit a { color: var(--color-text); }
 
 .map-view__credit-short {
   display: none;
@@ -114,49 +110,20 @@
 
 @media (max-width: 699px) {
   .map-view__bottom {
-    left: 10px;
-    right: 10px;
-    bottom: 8px;
     flex-direction: column;
     align-items: stretch;
     flex-wrap: nowrap;
-    gap: 6px;
   }
 
   .map-view__bottom-left {
-    width: 100%;
-    align-items: flex-end;
-    gap: 6px;
-  }
-
-  .map-view__controls {
-    padding: 3px;
-    gap: 2px;
-  }
-
-  .map-view__control-btn {
-    min-width: 38px;
-    min-height: 38px;
-    padding: 0 6px;
-  }
-
-  .map-view__control-btn--glyph {
-    font-size: 22px;
-  }
-
-  .map-view__control-btn--fit {
-    padding: 0 8px;
-    font-size: 14px;
+    align-self: flex-start;
   }
 
   .map-view__credit {
     margin-left: 0;
     flex-wrap: nowrap;
     justify-content: space-between;
-    gap: 6px;
-    padding: 3px 8px;
-    font-size: var(--text-floor);
-    line-height: 1.25;
+    gap: var(--space-2);
     white-space: nowrap;
     overflow: hidden;
   }

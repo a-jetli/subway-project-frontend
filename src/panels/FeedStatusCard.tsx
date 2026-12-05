@@ -92,33 +92,28 @@ export function FeedStatusCard({
 
   let clockClassName = "feed-status__clock";
   if (isWarning) {
-    clockClassName = `${clockClassName} feed-status__clock--amber`;
+    clockClassName = `${clockClassName} feed-status__clock--warning`;
   }
 
   let ringClassName = "feed-status__ring-progress";
   if (isWarning) {
-    ringClassName = `${ringClassName} feed-status__ring-progress--amber`;
+    ringClassName = `${ringClassName} feed-status__ring-progress--warning`;
   }
+
+  let noteTitle = "Times may not be live";
+  let noteBody = staleDetail;
+  if (isUnreachable) {
+    noteTitle = "Server cannot be reached";
+    noteBody = "Check that the backend is running on port 8080, or wait for the next retry.";
+  }
+  const noteRole = isUnreachable ? "alert" : "status";
 
   return (
     <div className="feed-status-stack">
-      {isUnreachable && (
-        <div className="feed-status__note" role="alert">
-          <div className="feed-status__banner">
-            <p className="feed-status__banner-title">Server cannot be reached</p>
-            <p className="feed-status__banner-body">
-              Check that the backend is running on port 8080, or wait for the next retry.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {!isUnreachable && isStale && (
-        <div className="feed-status__note" role="status">
-          <div className="feed-status__banner">
-            <p className="feed-status__banner-title">Times may not be live</p>
-            <p className="feed-status__banner-body">{staleDetail}</p>
-          </div>
+      {isWarning && (
+        <div className="feed-status__note" role={noteRole}>
+          <p className="feed-status__note-title">{noteTitle}</p>
+          <p>{noteBody}</p>
         </div>
       )}
 

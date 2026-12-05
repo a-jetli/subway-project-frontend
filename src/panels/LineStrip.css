@@ -14,37 +14,53 @@
 
 .line-strip__track path {
   fill: none;
-  stroke-width: 2px;
+  stroke-linecap: round;
 }
 
+/* The map's station dot: white with an ink outline. */
 .line-strip__dots circle {
-  fill: var(--color-on-sign);
+  fill: #ffffff;
+  stroke: var(--color-map-ink);
+  stroke-width: 2px;
 }
 
 .line-strip__train {
   cursor: pointer;
   pointer-events: auto;
   transition: transform 1s linear;
+  /* Outline width of the car drawn by TrainMarkerShape. */
+  stroke-width: 1.5px;
 }
 
 .line-strip__train-hit {
   fill: transparent;
 }
 
-.line-strip__train-block {
-  stroke-width: 1.5px;
+.line-strip__sonars {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 
-.line-strip__train--hollow .line-strip__train-block {
-  stroke-dasharray: 2.5 2;
+.line-strip__sonar-spot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 1s linear;
 }
 
 .line-strip__sonar {
-  fill: none;
-  stroke: var(--color-on-sign);
-  stroke-width: 1.5px;
-  transform-box: fill-box;
-  transform-origin: center;
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+  /* A ring, like the map's sonar. A 1px line grows to 3px at full size, where it has faded out. */
+  border: 1px solid var(--color-text);
+  border-radius: 50%;
+  will-change: transform, opacity;
   /* Same pulse as the map's sonar (TrainLayer.css). */
   animation: train-sonar 3s ease-out infinite;
 }
@@ -57,37 +73,45 @@
 .line-strip__rows {
   list-style: none;
   margin: 0;
+  /* The drawn tracks sit in this padding. */
+  padding-left: var(--strip-width);
   padding-top: 0;
   padding-bottom: 0;
   padding-right: 0;
 }
 
 .line-strip__row {
-  height: 32px;
+  height: 36px;
 }
 
 .line-strip__row-button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: none;
   border-radius: var(--radius-control);
   background: none;
+  color: var(--color-text);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--duration-quick) ease-out;
 }
 
-.line-strip__row-button:hover,
+.line-strip__row-button:hover {
+  background-color: var(--color-hover);
+}
+
 .line-strip__row--selected .line-strip__row-button {
-  background-color: var(--color-raised);
+  background-color: var(--color-selected);
 }
 
 .line-strip__name {
-  flex: 0 1 auto;
-  min-width: 0;
+  /* The name wins the row; transfers take what is left. */
+  flex: 0 0 auto;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -96,10 +120,13 @@
 
 .line-strip__transfers {
   display: flex;
-  flex: 0 1 auto;
-  gap: 4px;
+  flex: 1 1 0;
+  gap: 3px;
   min-width: 0;
   overflow: hidden;
+  /* Transfers that don't fit fade out instead of being cut mid-letter. The station board lists
+     them all. */
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -107,4 +134,30 @@
     animation: none;
     opacity: 0.3;
   }
+}
+
+/* Zebra bands, one per station. The band reaches left under the drawn tracks (the scrolling body
+   clips it at the panel edge) so each stop on the strip lines up with its name. */
+.line-strip__row {
+  position: relative;
+}
+
+.line-strip__row:nth-child(even)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Reaches left under the tracks to the panel edge, and no further. */
+  left: calc(-1 * (var(--strip-width) + var(--space-4)));
+  right: calc(var(--space-4) * -1);
+  background-color: var(--color-zebra);
+}
+
+.line-strip__row-button {
+  position: relative;
+}
+
+/* One row is one line: transfers never wrap under each other, they fade at the edge instead. */
+.line-strip__transfers .line-marks {
+  flex-wrap: nowrap;
 }

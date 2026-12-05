@@ -6,6 +6,8 @@ export type StationSearchOption = {
   groupId: string;
   label: string;
   name: string;
+  // One entry per line mark (see distinctRouteIds).
+  routeIds: string[];
   routeCount: number;
 };
 
@@ -77,6 +79,7 @@ export function buildStationOptions(groups: StationGroup[]): StationSearchOption
       groupId: group.groupId,
       label,
       name: group.name,
+      routeIds: distinctRouteIds(group.routeIds),
       routeCount: distinctRouteLabels(group.routeIds).length,
     });
   }
@@ -99,6 +102,54 @@ export function matchStationOption(
     }
   }
   return null;
+}
+
+// True when the text appears in the label right after a space, dash, slash, or bracket, so "sq"
+// finds "Times Sq-42 St" but "ime" does not.
+function startsAWord(lowerLabel: string, lowerText: string): boolean {
+  let index = lowerLabel.indexOf(lowerText);
+  while (index !== -1) {
+    if (index === 0) {
+      return true;
+    }
+    const characterBefore = lowerLabel[index - 1];
+    const isInsideWord = /[\p{L}\p{N}]/u.test(characterBefore);
+    if (!isInsideWord) {
+      return true;
+    }
+    index = lowerLabel.indexOf(lowerText, index + 1);
+  }
+  return false;
+}
+
+// The suggestion list under the search box. Best matches first: the label starts with the text,
+// then a word in it does, then the text appears anywhere. Each group keeps the options' order.
+export function suggestStations(
+  query: string,
+  options: StationSearchOption[],
+  limit: number,
+): StationSearchOption[] {
+  const cleaned = query.trim().toLowerCase();
+  if (cleaned.length === 0) {
+    return [];
+  }
+
+  const labelStarts: StationSearchOption[] = [];
+  const wordStarts: StationSearchOption[] = [];
+  const contains: StationSearchOption[] = [];
+  for (const option of options) {
+    const lowerLabel = option.label.toLowerCase();
+    if (lowerLabel.startsWith(cleaned)) {
+      labelStarts.push(option);
+    } else if (startsAWord(lowerLabel, cleaned)) {
+      wordStarts.push(option);
+    } else if (lowerLabel.includes(cleaned)) {
+      contains.push(option);
+    }
+  }
+
+  const ordered = [...labelStarts, ...wordStarts, ...contains];
+  return ordered.slice(0, limit);
 }
 
 function pickBestCandidate(candidates: StationSearchOption[]): StationSearchOption | null {

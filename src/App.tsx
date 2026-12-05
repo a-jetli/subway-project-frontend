@@ -47,7 +47,11 @@ import { PlaceTag } from "./map/PlaceTag.tsx";
 import { coordinateBounds, routeBounds } from "./map/subwayData.ts";
 import { junctionComplexIds, mapStations } from "./map/stationLabels.ts";
 import type { Coordinates } from "./map/webMercator.ts";
+import { distinctRouteIds } from "./panels/stationSearch.ts";
 import "./App.css";
+
+// Matches the 699px phone breakpoint in the CSS.
+const PHONE_MAX_WIDTH = 700;
 
 // Camera moves for the stop slider (design.md, Interactions) and a tapped train. Each keeps
 // the current zoom unless it is further out than these camera scales.
@@ -228,19 +232,31 @@ function trainCoordinates(train: Train, stationsById: Map<string, StationInfo>, 
   return stationCoordinates(stationIdForStop(train.stopId), stationsById);
 }
 
+// True on a phone-width screen, kept current as the window resizes.
+function useIsPhone(): boolean {
+  const [isPhone, setIsPhone] = useState<boolean>(() => window.innerWidth < PHONE_MAX_WIDTH);
+  useEffect(() => {
+    function update() {
+      setIsPhone(window.innerWidth < PHONE_MAX_WIDTH);
+    }
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return isPhone;
+}
+
 export default function App() {
   const mapRef = useRef<MapViewHandle>(null);
   const leftColumnRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [insets, setInsets] = useState<Insets>(() => {
-    if (window.innerWidth < 700) {
+    if (window.innerWidth < PHONE_MAX_WIDTH) {
       return { top: 148, right: 0, bottom: 96, left: 0 };
     }
     return { top: 0, right: 0, bottom: 64, left: 344 };
   });
   const [bottomBarHeight, setBottomBarHeight] = useState<number>(52);
   const [creditHeight, setCreditHeight] = useState<number>(28);
-  const [isLineListOpen, setIsLineListOpen] = useState<boolean>(false);
   const [focusedRouteId, setFocusedRouteId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
   const [mapScale, setMapScale] = useState<number | null>(null);
@@ -248,6 +264,8 @@ export default function App() {
     readInitialStationFromUrl,
   );
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  // A focused line shows as the line sheet on desktop and as the stop slider on phone, never both.
+  const isPhone = useIsPhone();
   const [trip, setTrip] = useState<TripState>({ kind: "none" });
   const tripRequestCounterRef = useRef(0);
   // The focused line's stop that the stop slider points at, ringed on the map.
@@ -483,7 +501,6 @@ export default function App() {
       const bottomLeft = document.querySelector(".map-view__bottom-left");
       const credit = document.querySelector(".map-view__credit");
       const stopSlider = document.querySelector(".stop-slider");
-      const sliderHeight = stopSlider?.getBoundingClientRect().height ?? 0;
       const bottomRect = bottomBar?.getBoundingClientRect();
       const bottomLeftHeight = bottomLeft?.getBoundingClientRect().height ?? 52;
       const bottomTotalHeight = bottomRect?.height ?? bottomLeftHeight;
@@ -493,17 +510,16 @@ export default function App() {
       setCreditHeight(Math.ceil(measuredCreditHeight));
 
       let next: Insets;
-      if (window.innerWidth < 700) {
+      if (window.innerWidth < PHONE_MAX_WIDTH) {
         const leftBottom = left?.bottom ?? 148;
-        let topInset = leftBottom;
-        if (isLineListOpen) {
-          topInset = Math.min(leftBottom, Math.round(window.innerHeight * 0.35));
-        }
+        const topInset = leftBottom;
         let bottomInset = 96;
         if (sheetRef.current !== null) {
           // offsetTop ignores the sheet's slide-in animation, so this is where the sheet
           // ends up, not where it is mid-slide.
           bottomInset = Math.max(0, window.innerHeight - sheetRef.current.offsetTop);
+        } else if (stopSlider !== null) {
+          bottomInset = Math.max(0, window.innerHeight - stopSlider.getBoundingClientRect().top);
         } else if (bottomRect !== undefined) {
           bottomInset = Math.max(0, window.innerHeight - bottomRect.top);
         }
@@ -514,10 +530,7 @@ export default function App() {
           left: 0,
         };
       } else {
-        let reservedBottom = Math.max(bottomLeftHeight, measuredCreditHeight) + 12;
-        if (sliderHeight > 0) {
-          reservedBottom += sliderHeight + 10;
-        }
+        const reservedBottom = Math.max(bottomLeftHeight, measuredCreditHeight) + 12;
         next = { top: 0, right: 0, bottom: Math.ceil(reservedBottom), left: 344 };
         if (sheet !== undefined) {
           next.right = Math.ceil(sheet.width + 24);
@@ -560,7 +573,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener("resize", measurePanels);
     };
-  }, [selectedGroupId, focusedRouteId, focusedLayout, selectedTripId, isLineListOpen]);
+  }, [selectedGroupId, focusedRouteId, focusedLayout, selectedTripId]);
 
   // The camera moves when a station or line is picked, not when a sheet closes, so going
   // back to a line leaves the map where the rider was looking.
@@ -741,9 +754,6 @@ export default function App() {
     setFocusedRouteId(routeId);
     // A tap on a touch screen fires a hover with no matching leave, so clear it here.
     setHoveredRouteId(null);
-    if (routeId !== null && window.innerWidth < 700) {
-      setIsLineListOpen(false);
-    }
   }, []);
 
   // design.md, Interactions: tapping a train focuses its line and opens its sheet.
@@ -786,6 +796,20 @@ export default function App() {
   const stationName = useCallback((stationId: string) => {
     return stationsById.get(stationId)?.station.name ?? stationId;
   }, [stationsById]);
+
+  const transfersAt = useCallback((stationId: string) => {
+    const info = stationsById.get(stationId);
+    if (info === undefined || focusedRouteId === null) {
+      return [];
+    }
+    const others: string[] = [];
+    for (const routeId of distinctRouteIds(info.complex.routeIds)) {
+      if (routeId !== focusedRouteId) {
+        others.push(routeId);
+      }
+    }
+    return others;
+  }, [stationsById, focusedRouteId]);
 
   const trainsLoaded = trainsFetchedAtMs !== null;
   const lineRows = useMemo(
@@ -858,7 +882,7 @@ export default function App() {
       onBack={() => setSelectedTripId(null)}
       onClose={clearMap}
     />;
-  } else if (focusedRouteId !== null && focusedLayout !== null) {
+  } else if (focusedRouteId !== null && focusedLayout !== null && !isPhone) {
     const lineRow = findLineRow(lineRows, focusedRouteId);
     let endpoints = `Line ${focusedRouteId}`;
     let statusText = "";
@@ -883,14 +907,19 @@ export default function App() {
     />;
   }
 
+  // Phone only, and only while no board or train sheet holds the bottom of the screen.
   let stopSlider: ReactNode = null;
-  if (focusedRouteId !== null && focusedSlider !== null) {
+  if (isPhone && rightSheet === null && focusedRouteId !== null && focusedSlider !== null) {
     stopSlider = <StopSlider
       routeId={focusedRouteId}
       layout={focusedSlider}
       stationName={stationName}
+      transfersAt={transfersAt}
+      trains={trains}
+      nowMs={nowMs}
       selectedStationId={selectedStopId}
       onSelectStation={selectStop}
+      onSelectTrain={selectTrain}
     />;
   }
 
@@ -903,8 +932,6 @@ export default function App() {
     loading={routesLoading}
     error={routesError}
     focusedRouteId={focusedRouteId}
-    isOpen={isLineListOpen}
-    onToggleOpen={() => setIsLineListOpen((open) => !open)}
     onHoverLine={setHoveredRouteId}
     onFocusLine={focusLine}
   />;
@@ -966,21 +993,23 @@ export default function App() {
       </div>
 
       <div className="left-column" ref={leftColumnRef}>
-        <StationSearch
-          groups={stationGroups}
-          found={foundEnd}
-          route={route}
-          onSelectGroup={selectStation}
-          onPickPlace={pickPlace}
-          onClear={clearTrip}
-          onStartRoute={startRoute}
-          onPickRouteStation={pickRouteStation}
-          onPickRoutePlace={pickRoutePlace}
-          onClearRouteEnd={clearRouteEnd}
-          onCloseRoute={closeRoute}
-        />
+        <div className="left-rail">
+          <StationSearch
+            groups={stationGroups}
+            found={foundEnd}
+            route={route}
+            onSelectGroup={selectStation}
+            onPickPlace={pickPlace}
+            onClear={clearTrip}
+            onStartRoute={startRoute}
+            onPickRouteStation={pickRouteStation}
+            onPickRoutePlace={pickRoutePlace}
+            onClearRouteEnd={clearRouteEnd}
+            onCloseRoute={closeRoute}
+          />
 
-        {leftColumnBody}
+          {leftColumnBody}
+        </div>
       </div>
 
       {rightSheet !== null && (
@@ -988,7 +1017,7 @@ export default function App() {
       )}
 
       {stopSlider !== null && (
-        <div className="stop-slider-slot" style={{ left: insets.left, right: insets.right }}>{stopSlider}</div>
+        <div className="stop-slider-slot">{stopSlider}</div>
       )}
 
       <StationButtons

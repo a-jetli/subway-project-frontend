@@ -81,3 +81,24 @@ export function lineLabel(routeId: string): string {
   }
   return normalized;
 }
+
+// Families together, in the order riders know them. Shuttles (GS, FS, H) and the SIR go last.
+const LINE_ORDER = [
+  "1", "2", "3", "4", "5", "6", "6X", "7", "7X",
+  "A", "C", "E", "B", "D", "F", "FX", "M",
+  "G", "J", "Z", "L", "N", "Q", "R", "W",
+  "GS", "FS", "H", "SI",
+];
+
+function lineOrderIndex(routeId: string): number {
+  const index = LINE_ORDER.indexOf(routeId.toUpperCase());
+  if (index === -1) {
+    return LINE_ORDER.length;
+  }
+  return index;
+}
+
+// For sort(): puts route IDs in LINE_ORDER.
+export function compareLineOrder(firstRouteId: string, secondRouteId: string): number {
+  return lineOrderIndex(firstRouteId) - lineOrderIndex(secondRouteId);
+}

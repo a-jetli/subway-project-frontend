@@ -6,10 +6,10 @@
   stroke-linejoin: round;
 }
 
-.trip-layer__casing { stroke: var(--color-ink); }
+.trip-layer__casing { stroke: var(--color-map-ink); }
 .trip-layer__ride,
 .trip-layer__walk { stroke: var(--color-trip-pink); }
-.trip-layer__stop { fill: white; stroke: var(--color-ink); }
+.trip-layer__stop { fill: white; stroke: var(--color-map-ink); }
 
 .trip-layer__casing,
 .trip-layer__ride {

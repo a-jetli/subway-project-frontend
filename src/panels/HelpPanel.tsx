@@ -132,60 +132,27 @@ export function HelpPanel({ id, anchorRef, onClose }: HelpPanelProps) {
       role="dialog"
       aria-labelledby={titleId}
       tabIndex={-1}
-      className="help-panel"
+      className="panel help-panel"
       style={panelStyle}
     >
-      <div className="help-panel__header">
-        <h2 id={titleId} className="help-panel__title">How this map works</h2>
-        <button
-          type="button"
-          className="help-panel__close"
-          aria-label="Close help"
-          onClick={onClose}
-        >
-          ×
-        </button>
+      <div className="panel__header">
+        <div className="panel__heading">
+          <h2 id={titleId} className="panel__title">About this map</h2>
+        </div>
+        <div className="panel__buttons">
+          <button type="button" className="panel__close" aria-label="Close help" onClick={onClose}>
+            ×
+          </button>
+        </div>
       </div>
 
-      <div className="help-panel__body">
-        <section className="help-panel__section">
-          <h3 className="help-panel__heading">Lines and trains</h3>
-          <p className="help-panel__text">
-            The colored lines are subway lines. Train markers move along them, and their spot
-            between two stations is an estimate from the live feed. A hollow marker means no live
-            update from that train recently, or a timetable trip with no train assigned yet.
-          </p>
-        </section>
-
-        <section className="help-panel__section">
-          <h3 className="help-panel__heading">Exploring the map</h3>
-          <ul className="help-panel__list">
-            <li>Tap a station to see its next trains.</li>
-            <li>Tap a line on the map or in the Lines list to see its trains and stops.</li>
-            <li>Tap a train for what we know about it.</li>
-            <li>Tap empty map or press Escape to close.</li>
-          </ul>
-        </section>
-
-        <section className="help-panel__section">
-          <h3 className="help-panel__heading">Search and trip planning</h3>
-          <p className="help-panel__text">
-            Search a station name, or type a place or address and press Enter. Pick a place, then
-            Route, to plan a trip there from a station or another place. Trip times come from the
-            planned timetable, not live trains.
-          </p>
-        </section>
-
-        <section className="help-panel__section">
-          <h3 className="help-panel__heading">Live feed ring</h3>
-          <p className="help-panel__text">
-            The ring fills every 15 seconds as the app checks MTA's live feeds. It turns amber when
-            the data is more than a minute old.
-          </p>
-        </section>
+      <div className="panel__body">
+        <p>
+          Trains move along the lines using live data from MTA's feeds, and follow the timetable
+          where there is no live data. Pick a station, a line, or search to start. The ring
+          refills each time the feed updates and turns amber when times may be stale.
+        </p>
       </div>
-
-      <p className="help-panel__footer">Data from MTA's API. Map © OpenStreetMap contributors.</p>
     </div>,
     document.body,
   );
