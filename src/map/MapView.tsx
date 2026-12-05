@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { TILE_FILTER, TILE_URL_TEMPLATE } from "../config.ts";
 import { CITY_BOUNDS, NO_INSETS } from "./camera.ts";
@@ -99,7 +99,8 @@ function retainedLoadedKeys(tiles: Tile[], loaded: ReadonlySet<string>): Set<str
   return retained;
 }
 
-function TileImages({ tiles, onLoad }: TileImagesProps) {
+// memo: App re-renders MapView every second for its clock, but the tiles change only on pan and zoom.
+const TileImages = memo(function TileImages({ tiles, onLoad }: TileImagesProps) {
   return tiles.map((tile) => {
     const size = TILE_SIZE * 2 ** (WORLD_ZOOM - tile.z);
     const key = tileKey(tile);
@@ -116,9 +117,9 @@ function TileImages({ tiles, onLoad }: TileImagesProps) {
       />
     );
   });
-}
+});
 
-// Children use localPoint(toWorld()) coordinates. Function children receive the integer tile zoom.
+// Children use localPoint(toWorld()) coordinates. Function children receive the current quarter-zoom step scale.
 export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear, onScaleChange }: MapViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const tileGroupRef = useRef<SVGGElement>(null);
@@ -186,7 +187,8 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
     };
   }, []);
 
-  function tileLoaded(key: string) {
+  // Reads only refs, so one function serves every render and TileImages' memo holds.
+  const tileLoaded = useCallback((key: string) => {
     loadedRef.current.add(key);
     const current = tileSetRef.current;
     if (current.previous.length === 0) {
@@ -198,7 +200,7 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
     const next = { ...current, previous: [] };
     tileSetRef.current = next;
     setTileSet(next);
-  }
+  }, []);
 
   let scale: number | null = null;
   if (zoomStepNumber !== null) {

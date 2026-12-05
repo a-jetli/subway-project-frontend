@@ -58,22 +58,41 @@ export function pointOnLane(
     }
     return { point: station, direction: null };
   }
-  const bundled = bundledSegment(estimate.fromStationId, estimate.toStationId, routeId, positions, curves, gap, bundles);
-  if (bundled !== null) {
-    return pointAlong(bundled.points, estimate.progress);
+  const path = lanePath(estimate.fromStationId, estimate.toStationId, routeId, lookup, positions, curves, gap, bundles);
+  if (path === null) {
+    return null;
   }
-  const track = trackPoints(estimate.fromStationId, estimate.toStationId, curves, positions);
+  return pointAlong(path, estimate.progress);
+}
+
+// The lane a route's train rides between two stations, from the first toward the second.
+// It only changes with zoom, so TrainLayer keeps the result instead of rebuilding it every tick.
+export function lanePath(
+  fromStationId: string,
+  toStationId: string,
+  routeId: string,
+  lookup: LaneLookup,
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  gap: number,
+  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
+): Point[] | null {
+  const bundled = bundledSegment(fromStationId, toStationId, routeId, positions, curves, gap, bundles);
+  if (bundled !== null) {
+    return bundled.points;
+  }
+  const track = trackPoints(fromStationId, toStationId, curves, positions);
   if (track === null) {
     return null;
   }
-  const segment = lookup.get(routeId)?.get(trackKey(estimate.fromStationId, estimate.toStationId));
+  const segment = lookup.get(routeId)?.get(trackKey(fromStationId, toStationId));
   // An express run drawn along its local stops has no segment of its own; the train
   // then rides the center of its own track between its two stops, slightly off the drawn lane.
   let offset = 0;
   if (segment !== undefined) {
     offset = laneSideOffset(segment, track, gap);
   }
-  return pointAlong(offsetPolyline(track, offset), estimate.progress);
+  return offsetPolyline(track, offset);
 }
 
 function markerKey(estimate: PositionEstimate): string {

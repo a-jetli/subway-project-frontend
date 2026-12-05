@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain } from "../trains/positionEstimate.ts";
@@ -129,14 +129,49 @@ function transferRouteIds(info: StationInfo, routeId: string): string[] {
   return others;
 }
 
-export function LineStrip({
-  routeId, layout, rowOf, stationsById, trains, nowMs, isStale, selectedRow, onSelectRow, onSelectTrain,
-}: LineStripProps) {
+type StripTracksProps = {
+  layout: StripLayout;
+  color: string;
+};
+
+// memo: tracks and station dots stay fixed across the 1-second clock and train polls.
+const StripTracks = memo(function StripTracks({ layout, color }: StripTracksProps) {
+  const tracks = [];
+  for (const edge of layout.edges) {
+    const key = `${edge.fromRow}-${edge.toRow}`;
+    tracks.push(<path key={`${key}-left`} d={edgePath(edge, -TRACK_OFFSET)} />);
+    tracks.push(<path key={`${key}-right`} d={edgePath(edge, TRACK_OFFSET)} />);
+  }
+
+  const dots = [];
+  for (let row = 0; row < layout.rows.length; row += 1) {
+    const x = laneCenter(layout.rows[row].lane);
+    const y = rowCenter(row);
+    dots.push(<circle key={`${row}-left`} cx={x - TRACK_OFFSET} cy={y} r={2.5} />);
+    dots.push(<circle key={`${row}-right`} cx={x + TRACK_OFFSET} cy={y} r={2.5} />);
+  }
+
+  return <>
+    <g stroke={color} className="line-strip__track">{tracks}</g>
+    <g className="line-strip__dots">{dots}</g>
+  </>;
+});
+
+type StripRowsProps = {
+  routeId: string;
+  layout: StripLayout;
+  width: number;
+  stationsById: Map<string, StationInfo>;
+  selectedRow: number | null;
+  onSelectRow: (row: number) => void;
+};
+
+// memo: station rows only change when the line, station data, or selected row changes,
+// not on every 1-second clock tick.
+const StripRows = memo(function StripRows({
+  routeId, layout, width, stationsById, selectedRow, onSelectRow,
+}: StripRowsProps) {
   const listRef = useRef<HTMLOListElement>(null);
-  const color = lineColor(routeId);
-  const width = laneCenter(layout.laneCount - 1) + TRACK_OFFSET + STRIP_PADDING;
-  const height = layout.rows.length * ROW_HEIGHT;
-  const placed = placeTrains(trains, routeId, layout, rowOf, nowMs);
 
   // Keep the stop the slider points at in view.
   useEffect(() => {
@@ -147,21 +182,40 @@ export function LineStrip({
     item?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedRow]);
 
-  const tracks = [];
-  for (const edge of layout.edges) {
-    const key = `${edge.fromRow}-${edge.toRow}`;
-    tracks.push(<path key={`${key}-left`} d={edgePath(edge, -TRACK_OFFSET)} />);
-    tracks.push(<path key={`${key}-right`} d={edgePath(edge, TRACK_OFFSET)} />);
-  }
+  return <ol ref={listRef} className="line-strip__rows" style={{ paddingLeft: width }}>
+    {layout.rows.map((row, index) => {
+      const station = stationsById.get(row.stationId);
+      let name = row.stationId;
+      let others: string[] = [];
+      if (station !== undefined) {
+        name = station.station.name;
+        others = transferRouteIds(station, routeId);
+      }
+      let className = "line-strip__row";
+      if (index === selectedRow) {
+        className += " line-strip__row--selected";
+      }
+      return <li key={row.stationId} className={className}>
+        <button type="button" className="line-strip__row-button" onClick={() => onSelectRow(index)}>
+          <span className="line-strip__name">{name}</span>
+          <span className="line-strip__transfers">
+            {others.map((otherRouteId) => <LineMark key={otherRouteId} routeId={otherRouteId} size="small" />)}
+          </span>
+        </button>
+      </li>;
+    })}
+  </ol>;
+});
 
-  const dots = [];
+export function LineStrip({
+  routeId, layout, rowOf, stationsById, trains, nowMs, isStale, selectedRow, onSelectRow, onSelectTrain,
+}: LineStripProps) {
+  const color = lineColor(routeId);
+  const width = laneCenter(layout.laneCount - 1) + TRACK_OFFSET + STRIP_PADDING;
+  const height = layout.rows.length * ROW_HEIGHT;
+  const placed = placeTrains(trains, routeId, layout, rowOf, nowMs);
+
   const sonars = [];
-  for (let row = 0; row < layout.rows.length; row += 1) {
-    const x = laneCenter(layout.rows[row].lane);
-    const y = rowCenter(row);
-    dots.push(<circle key={`${row}-left`} cx={x - TRACK_OFFSET} cy={y} r={2.5} />);
-    dots.push(<circle key={`${row}-right`} cx={x + TRACK_OFFSET} cy={y} r={2.5} />);
-  }
   for (const { train, spot, isLive } of placed) {
     if (isLive && train.status === "STOPPED_AT") {
       const x = laneCenter(spot.lane) + sideOffset(spot.side);
@@ -176,8 +230,7 @@ export function LineStrip({
 
   return <div className="line-strip">
     <svg className="line-strip__tracks" width={width} height={height}>
-      <g stroke={color} className="line-strip__track">{tracks}</g>
-      <g className="line-strip__dots">{dots}</g>
+      <StripTracks layout={layout} color={color} />
       <g className={sonarClass}>{sonars}</g>
       <g>
         {placed.map(({ train, spot, isLive }) => <StripTrain
@@ -190,28 +243,13 @@ export function LineStrip({
         />)}
       </g>
     </svg>
-    <ol ref={listRef} className="line-strip__rows" style={{ paddingLeft: width }}>
-      {layout.rows.map((row, index) => {
-        const station = stationsById.get(row.stationId);
-        let name = row.stationId;
-        let others: string[] = [];
-        if (station !== undefined) {
-          name = station.station.name;
-          others = transferRouteIds(station, routeId);
-        }
-        let className = "line-strip__row";
-        if (index === selectedRow) {
-          className += " line-strip__row--selected";
-        }
-        return <li key={row.stationId} className={className}>
-          <button type="button" className="line-strip__row-button" onClick={() => onSelectRow(index)}>
-            <span className="line-strip__name">{name}</span>
-            <span className="line-strip__transfers">
-              {others.map((otherRouteId) => <LineMark key={otherRouteId} routeId={otherRouteId} size="small" />)}
-            </span>
-          </button>
-        </li>;
-      })}
-    </ol>
+    <StripRows
+      routeId={routeId}
+      layout={layout}
+      width={width}
+      stationsById={stationsById}
+      selectedRow={selectedRow}
+      onSelectRow={onSelectRow}
+    />
   </div>;
 }

@@ -1,6 +1,7 @@
 import type { Journey } from "../api/types.ts";
 import { lineLabel } from "../lineColors.ts";
 import { formatClockTime } from "../time.ts";
+import { STANDALONE_SIGNS } from "../trains/trainDescription.ts";
 import { tripHeadline } from "../trips/tripPlanning.ts";
 import { tripSteps } from "../trips/tripSteps.ts";
 import type { TripStep } from "../trips/tripSteps.ts";
@@ -17,9 +18,10 @@ type TripSummaryProps = {
   startName: string;
   destinationName: string;
   nowMs: number;
+  onPlanAgain: () => void;
 };
 
-export function TripSummary({ status, startName, destinationName, nowMs }: TripSummaryProps) {
+export function TripSummary({ status, startName, destinationName, nowMs, onPlanAgain }: TripSummaryProps) {
   let details = null;
   if (status.kind === "shown") {
     details = (
@@ -36,16 +38,16 @@ export function TripSummary({ status, startName, destinationName, nowMs }: TripS
     <section className="trip-summary" aria-label={`Trip to ${destinationName}`}>
       <div className="trip-summary__header" aria-live="polite">
         <p className="trip-summary__to">To {destinationName}</p>
-        <TripSummaryHeadline status={status} nowMs={nowMs} />
+        <TripSummaryHeadline status={status} nowMs={nowMs} onPlanAgain={onPlanAgain} />
       </div>
       {details}
     </section>
   );
 }
 
-type TripSummaryHeadlineProps = { status: TripSummaryStatus; nowMs: number };
+type TripSummaryHeadlineProps = { status: TripSummaryStatus; nowMs: number; onPlanAgain: () => void };
 
-function TripSummaryHeadline({ status, nowMs }: TripSummaryHeadlineProps) {
+function TripSummaryHeadline({ status, nowMs, onPlanAgain }: TripSummaryHeadlineProps) {
   if (status.kind === "loading") {
     return <p className="trip-summary__detail">Planning your trip</p>;
   }
@@ -57,6 +59,11 @@ function TripSummaryHeadline({ status, nowMs }: TripSummaryHeadlineProps) {
     <>
       <p className="trip-summary__arrive">{headline.arrive}</p>
       <p className="trip-summary__detail">{headline.detail}</p>
+      {headline.missed && (
+        <button type="button" className="trip-summary__plan-again" onClick={onPlanAgain}>
+          Plan again
+        </button>
+      )}
     </>
   );
 }
@@ -139,8 +146,7 @@ function TripStepBody({ step }: TripStepBodyProps) {
 }
 
 function towardText(toward: string): string {
-  const standaloneSigns = ["Uptown", "Downtown", "Northbound", "Southbound", "Eastbound", "Westbound"];
-  if (standaloneSigns.includes(toward)) {
+  if (STANDALONE_SIGNS.has(toward)) {
     return toward;
   }
   return `toward ${toward}`;

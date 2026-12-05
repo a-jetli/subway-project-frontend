@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, RefObject } from "react";
 import { LineMark } from "./LineMark.tsx";
 import { findStop, nearestOnRoute, nearestStop, routeThrough, stopInLane } from "./sliderLayout.ts";
@@ -50,13 +50,19 @@ function trackPath(layout: SliderLayout, from: SliderStop, to: SliderStop): stri
   return `M ${fromX} ${fromY} L ${toX - bend} ${fromY} C ${middle} ${fromY} ${middle} ${toY} ${toX} ${toY}`;
 }
 
-// The whole line drawn once, at its zoomed size. Only its sideways offset changes.
-function TrackMap({ layout }: { layout: SliderLayout }) {
+type TrackMapProps = { layout: SliderLayout };
+
+// memo: the whole line is drawn once at its zoomed size; dragging only slides it sideways.
+const TrackMap = memo(function TrackMap({ layout }: TrackMapProps) {
+  const stopsById = new Map<string, SliderStop>();
+  for (const stop of layout.stops) {
+    stopsById.set(stop.stationId, stop);
+  }
   const tracks = [];
   for (const track of layout.tracks) {
-    const from = findStop(layout, track.fromStationId);
-    const to = findStop(layout, track.toStationId);
-    if (from !== null && to !== null) {
+    const from = stopsById.get(track.fromStationId);
+    const to = stopsById.get(track.toStationId);
+    if (from !== undefined && to !== undefined) {
       tracks.push(<path key={`${track.fromStationId}>${track.toStationId}`} d={trackPath(layout, from, to)} />);
     }
   }
@@ -68,7 +74,7 @@ function TrackMap({ layout }: { layout: SliderLayout }) {
     <g className="stop-slider__tracks">{tracks}</g>
     <g className="stop-slider__ticks">{ticks}</g>
   </>;
-}
+});
 
 function useRailWidth(): [RefObject<SVGSVGElement | null>, number] {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -93,7 +99,8 @@ type Press = { startX: number; startPosition: number; route: SliderStop[]; moved
 // around the picked stop. Drag to slide along the route the knob is on; tap any stop,
 // including one on a prong, to jump there. Arrow keys step along the route, up and down
 // hop onto the prong above or below, Home and End jump to the route's ends.
-export function StopSlider({ routeId, layout, stationName, selectedStationId, onSelectStation }: StopSliderProps) {
+// memo: skips App's 1-second clock and train polls, since the slider depends on neither.
+export const StopSlider = memo(function StopSlider({ routeId, layout, stationName, selectedStationId, onSelectStation }: StopSliderProps) {
   const [svgRef, width] = useRailWidth();
   const pressRef = useRef<Press | null>(null);
   // Where the knob sits, in columns, while a drag is under way; null otherwise.
@@ -259,4 +266,4 @@ export function StopSlider({ routeId, layout, stationName, selectedStationId, on
       <span>{stationName(route[route.length - 1].stationId)}</span>
     </div>
   </div>;
-}
+});

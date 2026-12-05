@@ -8,8 +8,8 @@ import { assignLanes } from "./lanes.ts";
 import type { RouteLanes } from "./lanes.ts";
 import { colorFamilies } from "./families.ts";
 import type { ColorFamily } from "./families.ts";
-import { buildLaneGeometry, geometryPath, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
-import type { RouteCandidate } from "./subwayGeometry.ts";
+import { buildLaneGeometry, buildRouteGeometry, geometryPath, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
+import type { HitSegment } from "./subwayGeometry.ts";
 import { stationPositions } from "./subwayData.ts";
 import { localPoint } from "./localCoordinates.ts";
 import { mapSizes } from "./mapSizes.ts";
@@ -53,7 +53,8 @@ const HOVER_DIM_OPACITY = 0.45;
 const LINE_HIT_WIDTH = 18;
 
 type FamilyRoute = { family: ColorFamily; route: RouteLanes };
-type FamilyPath = { family: ColorFamily; route: RouteLanes; d: string };
+type FamilyPath = { family: ColorFamily; d: string; hitSegments: HitSegment[] };
+type ActivePath = { family: ColorFamily; d: string };
 
 function mapPoint(event: MouseEvent<SVGGraphicsElement>): Point | null {
   const matrix = event.currentTarget.getScreenCTM();
@@ -80,6 +81,9 @@ function useLocalPositions(complexes: Complex[]): Map<string, Point> {
 
 // A shared empty list, so a missing tracks prop doesn't rebuild the curves every render.
 const NO_TRACKS: Track[] = [];
+const NO_TRAINS: Train[] = [];
+// A shared do-nothing default, so a missing onSelectTrain doesn't break TrainLayer's memo.
+function ignoreTrainSelect(): void {}
 
 function useLocalCurves(tracks: Track[]): TrackCurves<Point> {
   return useMemo(() => {
@@ -120,49 +124,53 @@ function familyPaths(
   positions: Map<string, Point>,
   curves: TrackCurves<Point>,
   gap: number,
-  onlyRouteId: string | null,
 ): FamilyPath[] {
   const result: FamilyPath[] = [];
   for (const { family, route } of routes) {
-    let segments: Set<string> | undefined;
-    if (onlyRouteId !== null) {
-      segments = family.routeSegments.get(onlyRouteId);
-      if (segments === undefined) {
-        continue;
-      }
+    const geometry = buildRouteGeometry(route, family.routeSegments, positions, curves, gap);
+    result.push({ family, d: geometryPath(geometry.lines), hitSegments: geometry.hitSegments });
+  }
+  return result;
+}
+
+function activeFamilyPaths(
+  routes: FamilyRoute[],
+  positions: Map<string, Point>,
+  curves: TrackCurves<Point>,
+  gap: number,
+  onlyRouteId: string,
+): ActivePath[] {
+  const result: ActivePath[] = [];
+  for (const { family, route } of routes) {
+    const segments = family.routeSegments.get(onlyRouteId);
+    if (segments === undefined) {
+      continue;
     }
     const geometry = buildLaneGeometry(route, positions, curves, gap, segments);
-    result.push({ family, route, d: geometryPath(geometry) });
+    result.push({ family, d: geometryPath(geometry) });
   }
   return result;
 }
 
 type LinesProps = {
   paths: FamilyPath[];
-  activePaths: FamilyPath[];
+  activePaths: ActivePath[];
   sizes: MapSizes;
   activeSizes: MapSizes;
-  laneGap: number;
   scale: number;
   opacity: number;
-  positions: Map<string, Point>;
-  curves: TrackCurves<Point>;
   onFocusLine: SubwayLayerProps["onFocusLine"];
   onHoverLine: SubwayLayerProps["onHoverLine"];
 };
 
-function Lines({ paths, activePaths, sizes, activeSizes, laneGap, scale, opacity, positions, curves, onFocusLine, onHoverLine }: LinesProps) {
-  const candidates: RouteCandidate[] = [];
-  for (const path of paths) {
-    candidates.push({ route: path.route, routeSegments: path.family.routeSegments });
-  }
-
+// memo: a train poll re-renders SubwayLayer every 15 s, but the lines only change on zoom, hover, or focus.
+const Lines = memo(function Lines({ paths, activePaths, sizes, activeSizes, scale, opacity, onFocusLine, onHoverLine }: LinesProps) {
   function routeUnderPointer(event: MouseEvent<SVGGraphicsElement>): string | null {
     const point = mapPoint(event);
     if (point === null) {
       return null;
     }
-    return nearestRouteAcrossFamilies(candidates, positions, curves, point, laneGap);
+    return nearestRouteAcrossFamilies(paths, point);
   }
 
   const casings = [];
@@ -200,7 +208,7 @@ function Lines({ paths, activePaths, sizes, activeSizes, laneGap, scale, opacity
       {hitAreas}
     </g>
   </>;
-}
+});
 
 function dotPath(stations: MapStation[]): string {
   const commands: string[] = [];
@@ -310,21 +318,22 @@ function StopRing({ stationId, positions, sizes, scale }: StopRingProps) {
 
 export const SubwayLayer = memo(function SubwayLayer({
   lines, tracks = NO_TRACKS, complexes, stations, scale, focusedRouteId, hoveredRouteId, onFocusLine, onHoverLine, onSelectGroup,
-  trains = [], isStale = false, selectedTripId = null, onSelectTrain = () => {}, markedStationId = null, dimmed = false,
+  trains = NO_TRAINS, isStale = false, selectedTripId = null, onSelectTrain = ignoreTrainSelect, markedStationId = null, dimmed = false,
 }: SubwayLayerProps) {
   const positions = useLocalPositions(complexes);
   const curves = useLocalCurves(tracks);
   const routes = useFamilyRoutes(lines, positions);
-  const sizes = mapSizes(scale);
+  const sizes = useMemo(() => mapSizes(scale), [scale]);
+  const activeSizes = useMemo(() => mapSizes(scale, focusedRouteId !== null), [scale, focusedRouteId]);
   const laneGap = sizes.laneGap / scale;
   const activeRouteId = focusedRouteId ?? hoveredRouteId;
 
-  const paths = useMemo(() => familyPaths(routes, positions, curves, laneGap, null), [routes, positions, curves, laneGap]);
+  const paths = useMemo(() => familyPaths(routes, positions, curves, laneGap), [routes, positions, curves, laneGap]);
   const activePaths = useMemo(() => {
     if (activeRouteId === null) {
       return [];
     }
-    return familyPaths(routes, positions, curves, laneGap, activeRouteId);
+    return activeFamilyPaths(routes, positions, curves, laneGap, activeRouteId);
   }, [routes, positions, curves, laneGap, activeRouteId]);
 
   const visible = useMemo(() => visibleStations(stations, scale, focusedRouteId), [stations, scale, focusedRouteId]);
@@ -347,12 +356,9 @@ export const SubwayLayer = memo(function SubwayLayer({
       paths={paths}
       activePaths={activePaths}
       sizes={sizes}
-      activeSizes={mapSizes(scale, focusedRouteId !== null)}
-      laneGap={laneGap}
+      activeSizes={activeSizes}
       scale={scale}
       opacity={opacity}
-      positions={positions}
-      curves={curves}
       onFocusLine={onFocusLine}
       onHoverLine={onHoverLine}
     />

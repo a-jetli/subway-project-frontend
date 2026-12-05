@@ -1,6 +1,13 @@
 import type { Journey, Place } from "../api/types.ts";
 import { NYC_TIME_ZONE, formatClockTime } from "../time.ts";
 
+const nycDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: NYC_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 // One end of a trip as the rider picked it: a station from the list, or a place from place search.
 export type TripEndChoice =
   | { kind: "station"; groupId: string; name: string }
@@ -21,7 +28,8 @@ export function tripEndName(choice: TripEndChoice): string {
   return choice.place.name;
 }
 
-export type TripHeadline = { arrive: string; detail: string };
+// missed: the first train already left, so the rider needs a new plan.
+export type TripHeadline = { arrive: string; detail: string; missed: boolean };
 
 // Under a minute away counts as now: the planner already picked the latest departure that still makes it.
 const LEAVE_NOW_MS = 60_000;
@@ -49,12 +57,26 @@ export function tripHeadline(journey: Journey, nowMs: number): TripHeadline {
   if (departureMs - nowMs < LEAVE_NOW_MS) {
     leave = "Leave now.";
   }
-  return { arrive, detail: `${minutes} min, ${changesText}. ${leave}` };
+  const firstTrainMs = firstTrainDepartureMs(journey);
+  const missed = firstTrainMs !== null && firstTrainMs < nowMs;
+  if (missed) {
+    leave = `The first train left at ${formatClockTime(new Date(firstTrainMs))}.`;
+  }
+  return { arrive, detail: `${minutes} min, ${changesText}. ${leave}`, missed };
+}
+
+// Null for a trip that is all walking.
+function firstTrainDepartureMs(journey: Journey): number | null {
+  for (const leg of journey.legs) {
+    if (leg.type === "RIDE") {
+      return Date.parse(leg.departure);
+    }
+  }
+  return null;
 }
 
 function nycDate(ms: number): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: NYC_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
-  return formatter.format(new Date(ms));
+  return nycDateFormatter.format(new Date(ms));
 }
 
 // The backend's 400 reasons are written for developers ("from and to are close enough to walk."),

@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
 import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain, estimateProgress, stationIdForStop } from "../trains/positionEstimate.ts";
 import type { TrainClassification } from "../trains/positionEstimate.ts";
-import { advanceMarker, easedEstimate, headingAtStation, laneLookup, pointOnLane, spotPastStation } from "../trains/trainPlacement.ts";
+import { advanceMarker, easedEstimate, headingAtStation, laneLookup, lanePath, spotPastStation } from "../trains/trainPlacement.ts";
 import type { FamilyLanes, LaneLookup, TrainMarker, TrainSpot } from "../trains/trainPlacement.ts";
 import { mapSizes } from "./mapSizes.ts";
+import { pointAlong } from "./trackCurves.ts";
 import type { TrackCurves } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 import "./TrainLayer.css";
@@ -61,7 +62,20 @@ type Placement = {
   laneGap: number;
   // How far past its station a stopped train sits, in map units.
   pastStation: number;
+  // Lanes already built, keyed "routeId from>to". A new map starts whenever the zoom or the data changes.
+  lanePaths: Map<string, Point[] | null>;
 };
+
+function cachedLanePath(routeId: string, fromStationId: string, toStationId: string, placement: Placement): Point[] | null {
+  const key = `${routeId} ${fromStationId}>${toStationId}`;
+  const saved = placement.lanePaths.get(key);
+  if (saved !== undefined) {
+    return saved;
+  }
+  const path = lanePath(fromStationId, toStationId, routeId, placement.lookup, placement.positions, placement.curves, placement.laneGap);
+  placement.lanePaths.set(key, path);
+  return path;
+}
 
 // Where to draw a train, and whether it is moving between two stations.
 type PlacedTrain = { spot: TrainSpot; moving: boolean };
@@ -70,14 +84,15 @@ function placeTrain(train: Train, markers: Map<string, TrainMarker>, elapsedMs: 
   const estimate = estimateProgress(train, Date.now());
   const marker = advanceMarker(markers.get(train.tripId), estimate, elapsedMs);
   markers.set(train.tripId, marker);
-  if (estimate.kind === "between") {
-    const spot = pointOnLane(easedEstimate(estimate, marker), train.routeId, placement.lookup, placement.positions, placement.curves, placement.laneGap);
-    if (spot === null) {
+  const eased = easedEstimate(estimate, marker);
+  if (eased.kind === "between") {
+    const path = cachedLanePath(train.routeId, eased.fromStationId, eased.toStationId, placement);
+    if (path === null) {
       return null;
     }
-    return { spot, moving: true };
+    return { spot: pointAlong(path, eased.progress), moving: true };
   }
-  const station = placement.positions.get(estimate.stationId);
+  const station = placement.positions.get(eased.stationId);
   if (station === undefined) {
     return null;
   }
@@ -140,7 +155,8 @@ function Sonar({ shown, positions, radius, isStale }: SonarProps) {
   return <g className={className}>{rings}</g>;
 }
 
-export function TrainLayer({
+// memo: hovering a line re-renders SubwayLayer, but trains only change on a poll; the timer below moves them.
+export const TrainLayer = memo(function TrainLayer({
   trains, focusedRouteId, familyLanes, positions, curves, laneGap, scale, isStale, selectedTripId, onSelectTrain,
 }: TrainLayerProps) {
   const lookup = useMemo(() => laneLookup(familyLanes), [familyLanes]);
@@ -158,7 +174,8 @@ export function TrainLayer({
   const dash = `${outline * 2} ${outline * 1.5}`;
   // Clear the biggest station dot, plus a small gap.
   const pastStation = (sizes.dotRadii[2] + sizes.dotOutline) / scale + markerHalf + 2 / scale;
-  const placement: Placement = { lookup, positions, curves, laneGap, pastStation };
+  const lanePaths = useMemo(() => new Map<string, Point[] | null>(), [lookup, positions, curves, laneGap]);
+  const placement: Placement = { lookup, positions, curves, laneGap, pastStation, lanePaths };
   // The ticking timer reads the latest placement without restarting on every render.
   const placementRef = useRef(placement);
   placementRef.current = placement;
@@ -250,4 +267,4 @@ export function TrainLayer({
     <Sonar shown={shown} positions={positions} radius={(sizes.dotRadii[2] * 1.2) / scale} isStale={isStale} />
     <g strokeWidth={outline}>{markers}</g>
   </g>;
-}
+});

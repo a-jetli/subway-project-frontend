@@ -10,7 +10,7 @@ import {
   fetchTrains,
   fetchTrips,
 } from "./api/client.ts";
-import type { Complex, Journey, Line, Place, Route, Status, Track, Train, TripPlan } from "./api/types.ts";
+import type { Complex, Journey, Line, Place, Route, Status, Track, Train, TripPlan, TripPoint } from "./api/types.ts";
 import { curveLookup } from "./map/trackCurves.ts";
 import { mapSizes } from "./map/mapSizes.ts";
 import { FeedStatusCard } from "./panels/FeedStatusCard.tsx";
@@ -27,14 +27,14 @@ import type { TripSummaryStatus } from "./panels/TripSummary.tsx";
 import { tripEndpoint, tripEndName, tripErrorMessage } from "./trips/tripPlanning.ts";
 import type { TripEndChoice } from "./trips/tripPlanning.ts";
 import { fastestJourney, segmentPoints, tripSegments } from "./trips/tripRoute.ts";
-import { buildLineRows } from "./panels/lineSummary.ts";
+import { buildLineRows, buildStationNameMap } from "./panels/lineSummary.ts";
 import type { LineRowSummary } from "./panels/lineSummary.ts";
 import { stripLayout, stripRowsByStation } from "./panels/lineStrip.ts";
 import type { StripLayout } from "./panels/lineStrip.ts";
 import { sliderLayout } from "./panels/sliderLayout.ts";
 import type { SliderLayout } from "./panels/sliderLayout.ts";
 import { estimateProgress, stationIdForStop } from "./trains/positionEstimate.ts";
-import { POLL_INTERVAL_MS, computeFeedFreshness } from "./time.ts";
+import { POLL_INTERVAL_MS, computeFeedFreshness, trainsAreStale } from "./time.ts";
 import { buildStationGroups, findStationGroup, resolveStationGroupId } from "./stationGroups.ts";
 import type { StationGroup } from "./stationGroups.ts";
 import { MapView } from "./map/MapView.tsx";
@@ -61,8 +61,8 @@ type TripState =
   // A place picked in the search box, with its card and Route button showing. A found station
   // needs no state of its own: it is whichever station's board is open (see foundEnd).
   | { kind: "placeFound"; place: Place }
-  // Route pressed on a found card: the destination is known, the start not yet.
-  | { kind: "choosing"; start: TripEndChoice | null; destination: TripEndChoice }
+  // Route form open with at least one end still empty.
+  | { kind: "choosing"; start: TripEndChoice | null; destination: TripEndChoice | null }
   | { kind: "planning"; start: TripEndChoice; destination: TripEndChoice }
   | { kind: "shown"; start: TripEndChoice; destination: TripEndChoice; plan: TripPlan; journey: Journey }
   | { kind: "failed"; start: TripEndChoice; destination: TripEndChoice; message: string };
@@ -112,14 +112,35 @@ function tripPins(trip: TripState, groups: StationGroup[]): MapPin[] {
   if (route === null) {
     return pins;
   }
-  const destinationPin = endPin(route.destination, groups);
-  if (destinationPin !== null) {
-    pins.push(destinationPin);
+  if (route.destination !== null) {
+    const destinationPin = endPin(route.destination, groups);
+    if (destinationPin !== null) {
+      pins.push(destinationPin);
+    }
   }
   if (route.start !== null && route.start.kind === "place") {
     pins.push(route.start.place);
   }
   return pins;
+}
+
+function tripPointKey(point: TripPoint): string {
+  if (point.stationId !== null) {
+    return point.stationId;
+  }
+  return `${point.latitude},${point.longitude}`;
+}
+
+function journeyKey(journey: Journey): string {
+  const parts: string[] = [journey.departure, journey.arrival];
+  for (const leg of journey.legs) {
+    const routeId = leg.routeId ?? "";
+    const tripId = leg.tripId ?? "";
+    const fromKey = tripPointKey(leg.from);
+    const toKey = tripPointKey(leg.to);
+    parts.push(`${leg.type}:${routeId}:${tripId}:${fromKey}:${toKey}:${leg.departure}:${leg.arrival}`);
+  }
+  return parts.join("|");
 }
 
 function readInitialStationFromUrl(): string | null {
@@ -153,16 +174,6 @@ function buildStationsById(complexes: Complex[]): Map<string, StationInfo> {
     }
   }
   return stationsById;
-}
-
-function buildStationNames(complexes: Complex[]): Map<string, string> {
-  const stationNames = new Map<string, string>();
-  for (const complex of complexes) {
-    for (const station of complex.stations) {
-      stationNames.set(station.stationId, station.name);
-    }
-  }
-  return stationNames;
 }
 
 function findLine(lines: Line[], routeId: string | null): Line | null {
@@ -252,13 +263,14 @@ export default function App() {
   const [stationsError, setStationsError] = useState<boolean>(false);
 
   const [trains, setTrains] = useState<Train[]>([]);
-  const [trainsLoaded, setTrainsLoaded] = useState<boolean>(false);
+  const [trainsFetchedAtMs, setTrainsFetchedAtMs] = useState<number | null>(null);
 
   const [status, setStatus] = useState<Status | null>(null);
   const [statusFetchedAtMs, setStatusFetchedAtMs] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [pageOpenedAtMs] = useState<number>(() => Date.now());
   // The camera effect reads trains through this ref, so a train poll never moves the camera.
   const trainsRef = useRef<Train[]>(trains);
   trainsRef.current = trains;
@@ -363,10 +375,10 @@ export default function App() {
             return;
           }
           setTrains(loadedTrains);
-          setTrainsLoaded(true);
+          setTrainsFetchedAtMs(Date.now());
         })
         .catch(() => {
-          // Keep the last train count if a single poll fails.
+          // Keep the last trains; trainsAreStale marks them stale if polls keep failing.
         });
     }
 
@@ -408,6 +420,12 @@ export default function App() {
   }, [stationsById]);
   const tripCurves = useMemo(() => curveLookup(tracks), [tracks]);
   const tripLaneGap = mapScale === null ? 0 : mapSizes(mapScale).laneGap / mapScale;
+  const tripKey = useMemo(() => {
+    if (trip.kind !== "shown") {
+      return "";
+    }
+    return journeyKey(trip.journey);
+  }, [trip]);
   const segments = useMemo(() => {
     if (trip.kind !== "shown") {
       return [];
@@ -432,7 +450,7 @@ export default function App() {
       tripRequestCounterRef.current += 1;
     };
   }, []);
-  const stationNames = useMemo(() => buildStationNames(stations), [stations]);
+  const stationNames = useMemo(() => buildStationNameMap(stations), [stations]);
   const focusedLine = findLine(lines, focusedRouteId);
   const focusedLayout = useMemo<StripLayout | null>(() => {
     if (focusedLine === null) {
@@ -620,12 +638,15 @@ export default function App() {
 
   // Search, a map tap, and a station button all land here. The station becomes the found one
   // (its card and Route button show in the search panel) unless a route is already set up.
-  function selectStation(groupId: string) {
-    if (trip.kind === "placeFound") {
-      setTrip({ kind: "none" });
-    }
+  const selectStation = useCallback((groupId: string) => {
+    setTrip((current) => {
+      if (current.kind === "placeFound") {
+        return { kind: "none" };
+      }
+      return current;
+    });
     setSelectedGroupId(groupId);
-  }
+  }, []);
 
   function pickPlace(place: Place) {
     tripRequestCounterRef.current += 1;
@@ -655,12 +676,35 @@ export default function App() {
     } else {
       destination = end;
     }
-    if (start === null) {
+    if (start === null || destination === null) {
       tripRequestCounterRef.current += 1;
       setTrip({ kind: "choosing", start, destination });
       return;
     }
     void planTrip(start, destination);
+  }
+
+  function planTripAgain() {
+    if (trip.kind !== "shown") {
+      return;
+    }
+    void planTrip(trip.start, trip.destination);
+  }
+
+  function clearRouteEnd(which: RouteEndName) {
+    const route = routeEnds(trip);
+    if (route === null) {
+      return;
+    }
+    let start = route.start;
+    let destination = route.destination;
+    if (which === "start") {
+      start = null;
+    } else {
+      destination = null;
+    }
+    tripRequestCounterRef.current += 1;
+    setTrip({ kind: "choosing", start, destination });
   }
 
   function pickRouteStation(which: RouteEndName, groupId: string) {
@@ -678,7 +722,7 @@ export default function App() {
   function closeRoute() {
     const route = routeEnds(trip);
     tripRequestCounterRef.current += 1;
-    if (route === null) {
+    if (route === null || route.destination === null) {
       setTrip({ kind: "none" });
       return;
     }
@@ -722,14 +766,28 @@ export default function App() {
     }
   }, [focusedRouteId, stationsById]);
 
-  function selectStop(stationId: string) {
+  // These three keep one function per stationsById or layout, so the memo-wrapped line strip
+  // and stop slider skip the 1-second clock re-render.
+  const selectStop = useCallback((stationId: string) => {
     setSelectedStopId(stationId);
     const coordinates = stationCoordinates(stationId, stationsById);
     if (coordinates !== null) {
       mapRef.current?.flyToPoint(coordinates, STOP_MINIMUM_ZOOM, STOP_FLIGHT_MS);
     }
-  }
+  }, [stationsById]);
 
+  const selectStripRow = useCallback((row: number) => {
+    if (focusedLayout === null) {
+      return;
+    }
+    selectStop(focusedLayout.rows[row].stationId);
+  }, [focusedLayout, selectStop]);
+
+  const stationName = useCallback((stationId: string) => {
+    return stationsById.get(stationId)?.station.name ?? stationId;
+  }, [stationsById]);
+
+  const trainsLoaded = trainsFetchedAtMs !== null;
   const lineRows = useMemo(
     () => buildLineRows(routes, lines, stations, trains, trainsLoaded),
     [routes, lines, stations, trains, trainsLoaded],
@@ -750,9 +808,10 @@ export default function App() {
     return { kind: "station", groupId: selectedGroup.groupId, name: selectedGroup.name };
   }, [trip, selectedGroup]);
 
-  let isStale = false;
-  if (status !== null && statusFetchedAtMs !== null) {
-    isStale = computeFeedFreshness(status, statusFetchedAtMs, nowMs).isStale;
+  const trainsStale = trainsAreStale(trainsFetchedAtMs, pageOpenedAtMs, nowMs);
+  let isStale = trainsStale;
+  if (status !== null && statusFetchedAtMs !== null && computeFeedFreshness(status, statusFetchedAtMs, nowMs).isStale) {
+    isStale = true;
   }
 
   const appStyle = {
@@ -765,6 +824,8 @@ export default function App() {
       status={status}
       statusFetchedAtMs={statusFetchedAtMs}
       statusError={statusError}
+      trainsFetchedAtMs={trainsFetchedAtMs}
+      trainsStale={trainsStale}
       nowMs={nowMs}
     />
   );
@@ -816,7 +877,7 @@ export default function App() {
       nowMs={nowMs}
       isStale={isStale}
       selectedRow={selectedStripRow}
-      onSelectRow={(row) => selectStop(focusedLayout.rows[row].stationId)}
+      onSelectRow={selectStripRow}
       onSelectTrain={selectTrain}
       onClose={() => focusLine(null)}
     />;
@@ -827,7 +888,7 @@ export default function App() {
     stopSlider = <StopSlider
       routeId={focusedRouteId}
       layout={focusedSlider}
-      stationName={(stationId) => stationsById.get(stationId)?.station.name ?? stationId}
+      stationName={stationName}
       selectedStationId={selectedStopId}
       onSelectStation={selectStop}
     />;
@@ -854,6 +915,7 @@ export default function App() {
       startName={tripEndName(route.start)}
       destinationName={tripEndName(route.destination)}
       nowMs={nowMs}
+      onPlanAgain={planTripAgain}
     />;
   }
 
@@ -891,7 +953,7 @@ export default function App() {
               markedStationId={selectedStopId}
               dimmed={trip.kind === "shown"}
             />
-            {trip.kind === "shown" && <TripLayer segments={segments} scale={scale} />}
+            {trip.kind === "shown" && <TripLayer routeKey={tripKey} segments={segments} scale={scale} />}
             {pins.map((pin, index) => <PlaceTag
               key={index}
               name={pin.name}
@@ -914,6 +976,7 @@ export default function App() {
           onStartRoute={startRoute}
           onPickRouteStation={pickRouteStation}
           onPickRoutePlace={pickRoutePlace}
+          onClearRouteEnd={clearRouteEnd}
           onCloseRoute={closeRoute}
         />
 

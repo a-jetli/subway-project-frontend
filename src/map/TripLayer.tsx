@@ -1,17 +1,17 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import type { RouteSegment } from "../trips/tripRoute.ts";
 import { mapSizes } from "./mapSizes.ts";
 import { tripGeometry } from "./tripGeometry.ts";
 import "./TripLayer.css";
 
 type TripLayerProps = {
+  routeKey: string;
   segments: RouteSegment[];
   scale: number;
 };
 
-export function TripLayer({ segments, scale }: TripLayerProps) {
+export const TripLayer = memo(function TripLayer({ routeKey, segments, scale }: TripLayerProps) {
   const geometry = useMemo(() => tripGeometry(segments), [segments]);
-  const routeKey = JSON.stringify(segments);
   const sizes = mapSizes(scale, true);
   const lineWidth = (sizes.lineWidth + 2) / scale;
   const casingWidth = (sizes.casingWidth + 2) / scale;
@@ -31,4 +31,4 @@ export function TripLayer({ segments, scale }: TripLayerProps) {
       className="trip-layer__stop" cx={point.x} cy={point.y}
       r={lineWidth * 0.7} strokeWidth={2 / scale} />)}
   </g>;
-}
+});

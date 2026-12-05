@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { localPoint } from "./localCoordinates.ts";
 import { PLACE_TAG_WIDTH, placeTagOffset } from "./placeTagPosition.ts";
 import { toWorld } from "./webMercator.ts";
@@ -18,14 +18,15 @@ function keepSignOnScreen(group: SVGGElement, sign: SVGForeignObjectElement): ()
   if (svg === null) {
     return () => {};
   }
-  const mapElement = svg;
+  // Reading the map's box forces a layout, so read it once and again only when the map resizes,
+  // not on every camera frame.
+  let mapBounds = svg.getBoundingClientRect();
   function positionSign() {
     const matrix = group.getScreenCTM();
     if (matrix === null) {
       return;
     }
     const screenScale = Math.hypot(matrix.a, matrix.b);
-    const mapBounds = mapElement.getBoundingClientRect();
     const offset = placeTagOffset(matrix.e, screenScale, mapBounds.left, mapBounds.right);
     const x = String(offset.x);
     const y = String(offset.y);
@@ -43,7 +44,10 @@ function keepSignOnScreen(group: SVGGElement, sign: SVGForeignObjectElement): ()
     cameraObserver.observe(ancestor, { attributes: true, attributeFilter: ["transform"] });
     ancestor = ancestor.parentElement;
   }
-  const resizeObserver = new ResizeObserver(positionSign);
+  const resizeObserver = new ResizeObserver(() => {
+    mapBounds = svg.getBoundingClientRect();
+    positionSign();
+  });
   resizeObserver.observe(svg);
   positionSign();
   return () => {
@@ -52,7 +56,7 @@ function keepSignOnScreen(group: SVGGElement, sign: SVGForeignObjectElement): ()
   };
 }
 
-export function PlaceTag({ name, latitude, longitude, scale }: PlaceTagProps) {
+export const PlaceTag = memo(function PlaceTag({ name, latitude, longitude, scale }: PlaceTagProps) {
   const groupRef = useRef<SVGGElement>(null);
   const signRef = useRef<SVGForeignObjectElement>(null);
   const point = localPoint(toWorld({ latitude, longitude }));
@@ -75,4 +79,4 @@ export function PlaceTag({ name, latitude, longitude, scale }: PlaceTagProps) {
       </div>
     </foreignObject>
   </g>;
-}
+});

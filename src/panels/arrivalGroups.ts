@@ -2,7 +2,6 @@ import type { Arrival, Direction, Line, TimeSource } from "../api/types.ts";
 import { stationIdForStop } from "../trains/positionEstimate.ts";
 
 export const MAX_ARRIVALS_PER_GROUP = 2;
-const PAST_GRACE_MS = 60_000;
 
 export type GroupedArrival = {
   arrival: Arrival;
@@ -30,17 +29,30 @@ export type GroupedArrivals = {
   shownSources: ShownTimeSources;
 };
 
+export type DirectedRoutePaths = {
+  south: string[][];
+  north: string[][];
+};
+
+export type PreparedArrivalItem = {
+  arrival: Arrival;
+  branchEndName: string | null;
+  earlyEndName: string | null;
+  timeMs: number;
+  departureMs: number;
+};
+
+export type PreparedArrivalBucket = {
+  key: string;
+  routeId: string;
+  platformSign: string;
+  items: PreparedArrivalItem[];
+};
+
 type ResolvedBranch = {
   branchKey: string;
   branchEndName: string | null;
   earlyEndName: string | null;
-};
-
-type ArrivalBucket = {
-  routeId: string;
-  platformSign: string;
-  branchEndName: string | null;
-  items: GroupedArrival[];
 };
 
 export function platformSignLabel(
@@ -64,19 +76,32 @@ export function platformSignLabel(
   return "Southbound";
 }
 
-function buildPathsByRouteId(lines: Line[]): Map<string, string[][]> {
-  const pathsByRouteId = new Map<string, string[][]>();
+export function buildPathsByRouteId(lines: Line[]): Map<string, DirectedRoutePaths> {
+  const pathsByRouteId = new Map<string, DirectedRoutePaths>();
   for (const line of lines) {
-    pathsByRouteId.set(line.routeId, line.paths);
+    const northPaths: string[][] = [];
+    for (const southboundPath of line.paths) {
+      northPaths.push([...southboundPath].reverse());
+    }
+    pathsByRouteId.set(line.routeId, {
+      south: line.paths,
+      north: northPaths,
+    });
   }
   return pathsByRouteId;
 }
 
-function directedPath(southboundPath: string[], direction: Direction): string[] {
-  if (direction === "NORTH") {
-    return [...southboundPath].reverse();
+function directedPathsFor(
+  routePaths: DirectedRoutePaths | undefined,
+  direction: Direction,
+): string[][] {
+  if (routePaths === undefined) {
+    return [];
   }
-  return southboundPath;
+  if (direction === "NORTH") {
+    return routePaths.north;
+  }
+  return routePaths.south;
 }
 
 function stationDisplayName(
@@ -100,7 +125,7 @@ function stationDisplayName(
 
 function resolveBranch(
   arrival: Arrival,
-  routePaths: string[][],
+  routePaths: DirectedRoutePaths | undefined,
   stationNames: Map<string, string>,
 ): ResolvedBranch {
   if (arrival.lastStationId === null) {
@@ -122,9 +147,9 @@ function resolveBranch(
   // A short turn can have its own path in /api/lines (its stop pattern differs), so a path
   // ending at the last stop doesn't make it a branch; a path running past it makes it an early end.
   const endsPastLastStop = new Set<string>();
+  const paths = directedPathsFor(routePaths, arrival.direction);
 
-  for (const southboundPath of routePaths) {
-    const path = directedPath(southboundPath, arrival.direction);
+  for (const path of paths) {
     const startIndex = path.indexOf(currentStationId);
     if (startIndex < 0) {
       continue;
@@ -182,19 +207,19 @@ function hasEarlyEnding(items: GroupedArrival[]): boolean {
   return false;
 }
 
-export function groupArrivals(
+// Resolves branches, parses timestamps, and sorts each bucket once per arrival load so the
+// 1-second clock only filters out trains whose departureTime has passed.
+export function prepareArrivalGroups(
   arrivals: Arrival[],
-  nowMs: number,
-  lines: Line[] = [],
+  pathsByRouteId: Map<string, DirectedRoutePaths>,
   stationNames: Map<string, string> = new Map(),
-): GroupedArrivals {
-  const cutoffMs = nowMs - PAST_GRACE_MS;
-  const pathsByRouteId = buildPathsByRouteId(lines);
-  const buckets = new Map<string, ArrivalBucket>();
+): PreparedArrivalBucket[] {
+  const buckets = new Map<string, PreparedArrivalBucket>();
 
   for (const arrival of arrivals) {
-    const arrivalMs = Date.parse(arrival.time);
-    if (!Number.isFinite(arrivalMs) || arrivalMs < cutoffMs) {
+    const timeMs = Date.parse(arrival.time);
+    const departureMs = Date.parse(arrival.departureTime);
+    if (!Number.isFinite(timeMs) || !Number.isFinite(departureMs)) {
       continue;
     }
     const platformSign = platformSignLabel(
@@ -202,28 +227,64 @@ export function groupArrivals(
       arrival.headsign,
       arrival.direction,
     );
-    const routePaths = pathsByRouteId.get(arrival.routeId) ?? [];
+    const routePaths = pathsByRouteId.get(arrival.routeId);
     const branch = resolveBranch(arrival, routePaths, stationNames);
     const key = `${arrival.routeId}::${platformSign}::${branch.branchKey}`;
 
     let bucket = buckets.get(key);
     if (bucket === undefined) {
       bucket = {
+        key,
         routeId: arrival.routeId,
         platformSign,
-        branchEndName: branch.branchEndName,
         items: [],
       };
       buckets.set(key, bucket);
     }
-    bucket.items.push({ arrival, earlyEndName: branch.earlyEndName });
+    bucket.items.push({
+      arrival,
+      branchEndName: branch.branchEndName,
+      earlyEndName: branch.earlyEndName,
+      timeMs,
+      departureMs,
+    });
   }
 
+  const prepared: PreparedArrivalBucket[] = [];
+  for (const bucket of buckets.values()) {
+    bucket.items.sort((a, b) => a.timeMs - b.timeMs);
+    prepared.push(bucket);
+  }
+  return prepared;
+}
+
+export function selectArrivalGroups(
+  preparedBuckets: PreparedArrivalBucket[],
+  nowMs: number,
+): GroupedArrivals {
   const rowCountByRouteAndSign = new Map<string, number>();
   const groups: ArrivalGroup[] = [];
-  for (const [key, bucket] of buckets.entries()) {
-    bucket.items.sort((a, b) => Date.parse(a.arrival.time) - Date.parse(b.arrival.time));
-    const trimmedItems = bucket.items.slice(0, MAX_ARRIVALS_PER_GROUP);
+
+  for (const bucket of preparedBuckets) {
+    const trimmedItems: GroupedArrival[] = [];
+    let firstTimeMs = 0;
+    let branchEndName: string | null = null;
+
+    for (const item of bucket.items) {
+      // A train standing at the platform can still be boarded, so it stays until it leaves.
+      if (item.departureMs < nowMs) {
+        continue;
+      }
+      if (trimmedItems.length === 0) {
+        firstTimeMs = item.timeMs;
+        branchEndName = item.branchEndName;
+      }
+      trimmedItems.push({ arrival: item.arrival, earlyEndName: item.earlyEndName });
+      if (trimmedItems.length === MAX_ARRIVALS_PER_GROUP) {
+        break;
+      }
+    }
+
     if (trimmedItems.length === 0) {
       continue;
     }
@@ -231,12 +292,11 @@ export function groupArrivals(
     const existingCount = rowCountByRouteAndSign.get(routeAndSignKey) ?? 0;
     rowCountByRouteAndSign.set(routeAndSignKey, existingCount + 1);
 
-    const firstTimeMs = Date.parse(trimmedItems[0].arrival.time);
     groups.push({
-      key,
+      key: bucket.key,
       routeId: bucket.routeId,
       platformSign: bucket.platformSign,
-      branchEndName: bucket.branchEndName,
+      branchEndName,
       showBranchEnd: false,
       firstTimeMs,
       arrivals: trimmedItems,
@@ -277,4 +337,15 @@ export function groupArrivals(
   }
 
   return { groups, shownSources };
+}
+
+export function groupArrivals(
+  arrivals: Arrival[],
+  nowMs: number,
+  lines: Line[] = [],
+  stationNames: Map<string, string> = new Map(),
+): GroupedArrivals {
+  const pathsByRouteId = buildPathsByRouteId(lines);
+  const prepared = prepareArrivalGroups(arrivals, pathsByRouteId, stationNames);
+  return selectArrivalGroups(prepared, nowMs);
 }

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Arrival, Direction, Line, TimeSource } from "../api/types.ts";
-import { groupArrivals, platformSignLabel } from "./arrivalGroups.ts";
+import {
+  buildPathsByRouteId,
+  groupArrivals,
+  platformSignLabel,
+  prepareArrivalGroups,
+  selectArrivalGroups,
+} from "./arrivalGroups.ts";
 
 function makeArrival(
   routeId: string,
@@ -11,7 +17,7 @@ function makeArrival(
   time: string,
   source: TimeSource,
   tripId: string,
-  options?: { lastStationId?: string | null; platformId?: string },
+  options?: { lastStationId?: string | null; platformId?: string; departureTime?: string },
 ): Arrival {
   let suffix = "S";
   if (direction === "NORTH") {
@@ -25,6 +31,10 @@ function makeArrival(
   if (options !== undefined && options.platformId !== undefined) {
     platformId = options.platformId;
   }
+  let departureTime = time;
+  if (options !== undefined && options.departureTime !== undefined) {
+    departureTime = options.departureTime;
+  }
   return {
     routeId,
     direction,
@@ -33,6 +43,7 @@ function makeArrival(
     lastStationId,
     platformId,
     time,
+    departureTime,
     source,
     tripId,
     delaySeconds: null,
@@ -89,16 +100,18 @@ test("groupArrivals groups by route and platform sign, keeps two times, and sort
   });
 });
 
-test("groupArrivals drops trains more than one minute in the past and tracks unassigned", () => {
+test("groupArrivals keeps a train until it departs, even long after it arrived, and tracks unassigned", () => {
   const nowMs = Date.parse("2026-12-04T13:41:00Z");
   const arrivals: Arrival[] = [
-    makeArrival("N", "NORTH", "Queens", "Astoria", "2026-12-04T13:39:00Z", "LIVE", "old", {
+    makeArrival("N", "NORTH", "Queens", "Astoria", "2026-12-04T13:39:00Z", "LIVE", "already-left", {
       lastStationId: "R01",
       platformId: "R16N",
+      departureTime: "2026-12-04T13:40:30Z",
     }),
-    makeArrival("N", "NORTH", "Queens", "Astoria", "2026-12-04T13:40:30Z", "LIVE", "at-platform", {
+    makeArrival("N", "NORTH", "Queens", "Astoria", "2026-12-04T13:39:00Z", "LIVE", "at-platform", {
       lastStationId: "R01",
       platformId: "R16N",
+      departureTime: "2026-12-04T13:41:30Z",
     }),
     makeArrival("N", "NORTH", "Queens", "Astoria", "2026-12-04T13:49:00Z", "UNASSIGNED", "planned", {
       lastStationId: "R01",
@@ -348,4 +361,72 @@ test("groupArrivals reverses southbound paths for northbound early-ending trains
   assert.equal(result.groups[0].branchEndName, "Harlem-148 St");
   assert.equal(result.groups[0].showBranchEnd, true);
   assert.equal(result.groups[0].arrivals[0].earlyEndName, "Times Sq-42 St");
+});
+
+test("selectArrivalGroups drops a train the moment its departureTime passes and promotes the next one", () => {
+  const lines: Line[] = [
+    {
+      routeId: "A",
+      paths: [
+        ["A02", "A38", "A55", "A65"],
+        ["A02", "A38", "A55", "H11"],
+      ],
+    },
+  ];
+  const stationNames = new Map<string, string>([
+    ["A65", "Ozone Park-Lefferts Blvd"],
+    ["H11", "Far Rockaway-Mott Av"],
+  ]);
+  const arrivals: Arrival[] = [
+    makeArrival("A", "SOUTH", "Brooklyn", "Ozone Park-Lefferts Blvd", "2026-12-04T13:41:00Z", "LIVE", "lefferts-1", {
+      lastStationId: "A65",
+      platformId: "A38S",
+      departureTime: "2026-12-04T13:41:30Z",
+    }),
+    makeArrival("A", "SOUTH", "Brooklyn", "Far Rockaway-Mott Av", "2026-12-04T13:42:00Z", "LIVE", "rockaway-1", {
+      lastStationId: "H11",
+      platformId: "A38S",
+      departureTime: "2026-12-04T13:42:00Z",
+    }),
+    makeArrival("A", "SOUTH", "Brooklyn", "Far Rockaway-Mott Av", "2026-12-04T13:45:00Z", "SCHEDULED", "rockaway-2", {
+      lastStationId: "H11",
+      platformId: "A38S",
+      departureTime: "2026-12-04T13:45:00Z",
+    }),
+    makeArrival("A", "SOUTH", "Brooklyn", "Far Rockaway-Mott Av", "2026-12-04T13:49:00Z", "UNASSIGNED", "rockaway-3", {
+      lastStationId: "H11",
+      platformId: "A38S",
+      departureTime: "2026-12-04T13:49:00Z",
+    }),
+  ];
+
+  const pathsByRouteId = buildPathsByRouteId(lines);
+  const prepared = prepareArrivalGroups(arrivals, pathsByRouteId, stationNames);
+
+  // At the exact departure second, lefferts-1 is still boardable, so both branch rows show.
+  const atDeparture = Date.parse("2026-12-04T13:41:30Z");
+  const whileBoarding = selectArrivalGroups(prepared, atDeparture);
+  assert.equal(whileBoarding.groups.length, 2);
+  assert.equal(whileBoarding.groups[0].arrivals[0].arrival.tripId, "lefferts-1");
+  assert.equal(whileBoarding.groups[1].showBranchEnd, true);
+  assert.deepEqual(whileBoarding, groupArrivals(arrivals, atDeparture, lines, stationNames));
+
+  // One second later, lefferts-1 disappears, leaving one branch row without a branch subtitle.
+  const afterLeffertsLeft = Date.parse("2026-12-04T13:41:31Z");
+  const oneBranchLeft = selectArrivalGroups(prepared, afterLeffertsLeft);
+  assert.equal(oneBranchLeft.groups.length, 1);
+  assert.equal(oneBranchLeft.groups[0].showBranchEnd, false);
+  assert.equal(oneBranchLeft.groups[0].arrivals[0].arrival.tripId, "rockaway-1");
+  assert.equal(oneBranchLeft.groups[0].arrivals[1].arrival.tripId, "rockaway-2");
+  assert.deepEqual(oneBranchLeft.shownSources, { live: true, scheduled: true, unassigned: false });
+  assert.deepEqual(oneBranchLeft, groupArrivals(arrivals, afterLeffertsLeft, lines, stationNames));
+
+  // After rockaway-1 leaves, rockaway-3 moves into the second slot and turns on unassigned.
+  const afterRockaway1Left = Date.parse("2026-12-04T13:42:01Z");
+  const promoted = selectArrivalGroups(prepared, afterRockaway1Left);
+  assert.equal(promoted.groups.length, 1);
+  assert.equal(promoted.groups[0].arrivals[0].arrival.tripId, "rockaway-2");
+  assert.equal(promoted.groups[0].arrivals[1].arrival.tripId, "rockaway-3");
+  assert.deepEqual(promoted.shownSources, { live: false, scheduled: true, unassigned: true });
+  assert.deepEqual(promoted, groupArrivals(arrivals, afterRockaway1Left, lines, stationNames));
 });

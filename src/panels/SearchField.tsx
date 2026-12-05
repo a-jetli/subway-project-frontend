@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import { ApiHttpError, fetchPlaces } from "../api/client.ts";
 import type { Place } from "../api/types.ts";
@@ -39,6 +39,17 @@ export function SearchField({
   const inputRef = useRef<HTMLInputElement>(null);
   const requestCounterRef = useRef(0);
   const datalistId = useId();
+  // Memoized so App's 1-second clock doesn't reconcile ~400 station <option> nodes every tick.
+  const datalist = useMemo(
+    () => (
+      <datalist id={datalistId}>
+        {options.map((option) => (
+          <option key={option.groupId} value={option.label} />
+        ))}
+      </datalist>
+    ),
+    [datalistId, options],
+  );
 
   useEffect(() => {
     if (autoFocus) {
@@ -152,11 +163,7 @@ export function SearchField({
           </button>
         )}
         {goLabel !== null && <GoButton label={goLabel} />}
-        <datalist id={datalistId}>
-          {options.map((option) => (
-            <option key={option.groupId} value={option.label} />
-          ))}
-        </datalist>
+        {datalist}
       </form>
       <p className="search-field__status" role="status" aria-live="polite" aria-atomic="true">
         {status}

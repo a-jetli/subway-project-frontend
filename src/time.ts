@@ -10,13 +10,19 @@ export type FeedFreshness = {
   staleAgeSeconds: number | null;
 };
 
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatClockTime(date: Date, timeZone: string = NYC_TIME_ZONE): string {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  let formatter = clockFormatters.get(timeZone);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    clockFormatters.set(timeZone, formatter);
+  }
   const parts = formatter.formatToParts(date);
 
   let hour = "";
@@ -82,6 +88,26 @@ function readFeedAgeSeconds(
     }
   }
   return null;
+}
+
+// Seconds since /api/trains last answered, or null before its first answer.
+export function trainsAgeSeconds(trainsFetchedAtMs: number | null, nowMs: number): number | null {
+  if (trainsFetchedAtMs === null) {
+    return null;
+  }
+  return Math.max(0, (nowMs - trainsFetchedAtMs) / 1000);
+}
+
+// A failed /api/trains poll keeps the last trains on screen, so they need their own age check.
+// Before the first answer, count from when the page opened, so a first load that never
+// succeeds still warns after a minute.
+export function trainsAreStale(trainsFetchedAtMs: number | null, pageOpenedAtMs: number, nowMs: number): boolean {
+  let lastGoodMs = pageOpenedAtMs;
+  if (trainsFetchedAtMs !== null) {
+    lastGoodMs = trainsFetchedAtMs;
+  }
+  const ageSeconds = (nowMs - lastGoodMs) / 1000;
+  return ageSeconds > STALE_AFTER_SECONDS;
 }
 
 export function computeFeedFreshness(

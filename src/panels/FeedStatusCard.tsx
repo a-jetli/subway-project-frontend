@@ -6,6 +6,7 @@ import {
   formatClockTime,
   formatFeedAge,
   pollProgress,
+  trainsAgeSeconds,
 } from "../time.ts";
 import { HelpPanel } from "./HelpPanel.tsx";
 import "./FeedStatusCard.css";
@@ -17,6 +18,8 @@ type FeedStatusCardProps = {
   status: Status | null;
   statusFetchedAtMs: number | null;
   statusError: string | null;
+  trainsFetchedAtMs: number | null;
+  trainsStale: boolean;
   nowMs: number;
 };
 
@@ -24,6 +27,8 @@ export function FeedStatusCard({
   status,
   statusFetchedAtMs,
   statusError,
+  trainsFetchedAtMs,
+  trainsStale,
   nowMs,
 }: FeedStatusCardProps) {
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
@@ -49,7 +54,8 @@ export function FeedStatusCard({
   }
 
   const isUnreachable = statusError !== null;
-  const isStale = freshness !== null && freshness.isStale;
+  const feedsAreStale = freshness !== null && freshness.isStale;
+  const isStale = feedsAreStale || trainsStale;
   const isWarning = isUnreachable || isStale;
 
   let progress = 0;
@@ -62,7 +68,15 @@ export function FeedStatusCard({
   const clockTime = formatClockTime(new Date(nowMs));
 
   let staleDetail = "";
-  if (freshness !== null && isStale) {
+  const trainsAge = trainsAgeSeconds(trainsFetchedAtMs, nowMs);
+  if (!feedsAreStale && trainsStale) {
+    if (trainsAge === null) {
+      staleDetail = "Trains haven't loaded yet.";
+    } else {
+      staleDetail = `Trains last updated ${formatFeedAge(trainsAge)} ago.`;
+    }
+  }
+  if (freshness !== null && feedsAreStale) {
     if (
       freshness.newestAgeSeconds !== null &&
       freshness.newestAgeSeconds > STALE_AFTER_SECONDS &&

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiHttpError, fetchArrivals } from "../api/client.ts";
 import type { Arrival, Arrivals, Complex, Line } from "../api/types.ts";
 import type { StationGroup } from "../stationGroups.ts";
 import { POLL_INTERVAL_MS, formatClockTime, formatMinutesAway, minutesUntil } from "../time.ts";
 import { LineMark } from "./LineMark.tsx";
-import { groupArrivals } from "./arrivalGroups.ts";
-import type { ShownTimeSources } from "./arrivalGroups.ts";
+import { buildPathsByRouteId, prepareArrivalGroups, selectArrivalGroups } from "./arrivalGroups.ts";
+import type { DirectedRoutePaths, ShownTimeSources } from "./arrivalGroups.ts";
 import "./StationBoard.css";
 
 type StationBoardProps = {
@@ -162,7 +162,7 @@ function combineShownSources(
 type ComplexArrivalsSectionProps = {
   complex: Complex;
   showLineHeader: boolean;
-  lines: Line[];
+  pathsByRouteId: Map<string, DirectedRoutePaths>;
   stationNames: Map<string, string>;
   isStale: boolean;
   nowMs: number;
@@ -172,7 +172,7 @@ type ComplexArrivalsSectionProps = {
 function ComplexArrivalsSection({
   complex,
   showLineHeader,
-  lines,
+  pathsByRouteId,
   stationNames,
   isStale,
   nowMs,
@@ -220,13 +220,14 @@ function ComplexArrivalsSection({
     };
   }, [complex.complexId, retryToken]);
 
-  let grouped = {
-    groups: [] as ReturnType<typeof groupArrivals>["groups"],
-    shownSources: { live: false, scheduled: false, unassigned: false },
-  };
-  if (arrivals !== null) {
-    grouped = groupArrivals(arrivals.arrivals, nowMs, lines, stationNames);
-  }
+  const preparedArrivals = useMemo(() => {
+    if (arrivals === null) {
+      return [];
+    }
+    return prepareArrivalGroups(arrivals.arrivals, pathsByRouteId, stationNames);
+  }, [arrivals, pathsByRouteId, stationNames]);
+
+  const grouped = selectArrivalGroups(preparedArrivals, nowMs);
 
   const { live, scheduled, unassigned } = grouped.shownSources;
   useEffect(() => {
@@ -327,6 +328,7 @@ export function StationBoard({
   const [sourcesByComplex, setSourcesByComplex] = useState<Map<string, ShownTimeSources>>(
     () => new Map(),
   );
+  const pathsByRouteId = useMemo(() => buildPathsByRouteId(lines), [lines]);
 
   useEffect(() => {
     setSourcesByComplex(new Map());
@@ -374,7 +376,7 @@ export function StationBoard({
         key={complex.complexId}
         complex={complex}
         showLineHeader={isGrouped}
-        lines={lines}
+        pathsByRouteId={pathsByRouteId}
         stationNames={stationNames}
         isStale={isStale}
         nowMs={nowMs}

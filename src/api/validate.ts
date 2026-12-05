@@ -169,6 +169,7 @@ function readArrival(value: unknown, path: string): Arrival {
     lastStationId: readNullableString(record.lastStationId, `${path}.lastStationId`),
     platformId: readString(record.platformId, `${path}.platformId`),
     time: readString(record.time, `${path}.time`),
+    departureTime: readString(record.departureTime, `${path}.departureTime`),
     source: readTimeSource(record.source, `${path}.source`),
     tripId: readString(record.tripId, `${path}.tripId`),
     delaySeconds: readNullableNumber(record.delaySeconds, `${path}.delaySeconds`),

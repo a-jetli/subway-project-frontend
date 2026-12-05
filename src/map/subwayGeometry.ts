@@ -85,18 +85,10 @@ function pushInnerPoints(points: Point[], segment: OffsetSegment): void {
   }
 }
 
-function buildRun(
-  segments: LanePathSegment[],
-  routeId: string,
-  positions: ReadonlyMap<string, Point>,
-  curves: TrackCurves<Point>,
-  gap: number,
-  bundles: readonly TrackBundle[],
-): LineGeometry {
+function buildRun(segments: readonly OffsetSegment[]): LineGeometry {
   const points: Point[] = [];
   let previous: OffsetSegment | null = null;
-  for (const segment of segments) {
-    const current = offsetSegment(segment, routeId, positions, curves, gap, bundles);
+  for (const current of segments) {
     if (previous === null) {
       points.push(current.points[0]);
     } else if (Math.abs(previous.endOffset - current.startOffset) < 0.000001) {
@@ -127,20 +119,20 @@ export function buildLaneGeometry(
 ): LineGeometry[] {
   const geometries: LineGeometry[] = [];
   for (const path of route.paths) {
-    let run: LanePathSegment[] = [];
+    let run: OffsetSegment[] = [];
     for (const segment of path) {
       const key = trackKey(segment.fromStationId, segment.toStationId);
       if (includedSegments !== undefined && !includedSegments.has(key)) {
         if (run.length > 0) {
-          geometries.push(buildRun(run, route.routeId, positions, curves, gap, bundles));
+          geometries.push(buildRun(run));
           run = [];
         }
       } else {
-        run.push(segment);
+        run.push(offsetSegment(segment, route.routeId, positions, curves, gap, bundles));
       }
     }
     if (run.length > 0) {
-      geometries.push(buildRun(run, route.routeId, positions, curves, gap, bundles));
+      geometries.push(buildRun(run));
     }
   }
   return geometries;
@@ -162,36 +154,19 @@ export function geometryPath(geometries: LineGeometry[]): string {
   return commands.join(" ");
 }
 
-export type RouteCandidate = {
-  route: RouteLanes;
-  routeSegments: ReadonlyMap<string, Set<string>>;
+export type HitSegment = {
+  points: Point[];
+  routeId: string | null;
 };
 
-function closestSegmentInRoute(
-  route: RouteLanes,
-  positions: ReadonlyMap<string, Point>,
-  curves: TrackCurves<Point>,
-  point: Point,
-  gap: number,
-  bundles: readonly TrackBundle[],
-): { segment: LanePathSegment; distance: number } | null {
-  let closest: LanePathSegment | null = null;
-  let shortestDistance = Infinity;
-  for (const path of route.paths) {
-    for (const segment of path) {
-      const drawn = offsetSegment(segment, route.routeId, positions, curves, gap, bundles);
-      const distance = distanceToPolyline(point, drawn.points);
-      if (distance < shortestDistance) {
-        shortestDistance = distance;
-        closest = segment;
-      }
-    }
-  }
-  if (closest === null) {
-    return null;
-  }
-  return { segment: closest, distance: shortestDistance };
-}
+export type RouteGeometry = {
+  lines: LineGeometry[];
+  hitSegments: HitSegment[];
+};
+
+export type RouteCandidate = {
+  hitSegments: readonly HitSegment[];
+};
 
 function routeIdForSegment(segment: LanePathSegment, routeSegments: ReadonlyMap<string, Set<string>>): string | null {
   const key = trackKey(segment.fromStationId, segment.toStationId);
@@ -203,43 +178,68 @@ function routeIdForSegment(segment: LanePathSegment, routeSegments: ReadonlyMap<
   return null;
 }
 
-export function nearestRouteId(
+export function buildRouteGeometry(
   route: RouteLanes,
   routeSegments: ReadonlyMap<string, Set<string>>,
   positions: ReadonlyMap<string, Point>,
   curves: TrackCurves<Point>,
-  point: Point,
-  gap = 0,
+  gap: number,
   bundles: readonly TrackBundle[] = TRACK_BUNDLES,
-): string | null {
-  const closest = closestSegmentInRoute(route, positions, curves, point, gap, bundles);
+): RouteGeometry {
+  const lines: LineGeometry[] = [];
+  const hitSegments: HitSegment[] = [];
+  for (const path of route.paths) {
+    const run: OffsetSegment[] = [];
+    for (const segment of path) {
+      const drawn = offsetSegment(segment, route.routeId, positions, curves, gap, bundles);
+      run.push(drawn);
+      hitSegments.push({
+        points: drawn.points,
+        routeId: routeIdForSegment(segment, routeSegments),
+      });
+    }
+    if (run.length > 0) {
+      lines.push(buildRun(run));
+    }
+  }
+  return { lines, hitSegments };
+}
+
+function closestSegment(
+  hitSegments: readonly HitSegment[],
+  point: Point,
+): { routeId: string | null; distance: number } | null {
+  let closest: HitSegment | null = null;
+  let shortestDistance = Infinity;
+  for (const segment of hitSegments) {
+    const distance = distanceToPolyline(point, segment.points);
+    if (distance < shortestDistance) {
+      shortestDistance = distance;
+      closest = segment;
+    }
+  }
   if (closest === null) {
     return null;
   }
-  return routeIdForSegment(closest.segment, routeSegments);
+  return { routeId: closest.routeId, distance: shortestDistance };
 }
 
 // Wide invisible hit strokes overlap on neighboring lanes, so check every family to pick
 // the line actually closest to the pointer instead of whichever stroke sits last in the SVG.
 export function nearestRouteAcrossFamilies(
   candidates: readonly RouteCandidate[],
-  positions: ReadonlyMap<string, Point>,
-  curves: TrackCurves<Point>,
   point: Point,
-  gap = 0,
-  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
 ): string | null {
   let bestRouteId: string | null = null;
   let shortestDistance = Infinity;
   for (const candidate of candidates) {
-    const closest = closestSegmentInRoute(candidate.route, positions, curves, point, gap, bundles);
+    const closest = closestSegment(candidate.hitSegments, point);
     if (closest === null || closest.distance >= shortestDistance) {
       continue;
     }
-    const routeId = routeIdForSegment(closest.segment, candidate.routeSegments);
-    if (routeId !== null) {
+    if (closest.routeId !== null) {
       shortestDistance = closest.distance;
-      bestRouteId = routeId;
+      bestRouteId = closest.routeId;
     }
   }
   return bestRouteId;

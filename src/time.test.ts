@@ -8,6 +8,8 @@ import {
   formatMinutesAway,
   minutesUntil,
   pollProgress,
+  trainsAgeSeconds,
+  trainsAreStale,
 } from "./time.ts";
 
 test("formatClockTime formats 12-hour times in New York time with AM and PM", () => {
@@ -16,6 +18,14 @@ test("formatClockTime formats 12-hour times in New York time with AM and PM", ()
   assert.equal(formatClockTime(new Date("2026-12-04T17:05:00Z")), "12:05 PM");
   assert.equal(formatClockTime(new Date("2026-12-04T05:00:00Z")), "12:00 AM");
   assert.equal(formatClockTime(new Date("2026-12-05T00:15:00Z")), "7:15 PM");
+});
+
+test("formatClockTime keeps formatters separate for each time zone", () => {
+  const date = new Date("2026-12-04T13:41:00Z");
+  assert.equal(formatClockTime(date, "UTC"), "1:41 PM");
+  assert.equal(formatClockTime(date), "8:41 AM");
+  assert.equal(formatClockTime(date, "Asia/Tokyo"), "10:41 PM");
+  assert.equal(formatClockTime(date, "UTC"), "1:41 PM");
 });
 
 test("minutesUntil rounds to nearest minute and clamps past times to zero", () => {
@@ -95,4 +105,14 @@ test("pollProgress stays between 0 and 1 over the poll interval", () => {
   assert.equal(pollProgress(1000, 1000, 15_000), 0);
   assert.equal(pollProgress(1000, 8500, 15_000), 0.5);
   assert.equal(pollProgress(1000, 20_000, 15_000), 1);
+});
+
+test("trainsAreStale turns true a minute after the last load, or after the page opened if none worked", () => {
+  const openedAtMs = Date.parse("2026-12-05T11:59:00Z");
+  const loadedAtMs = Date.parse("2026-12-05T12:00:00Z");
+  assert.equal(trainsAreStale(null, openedAtMs, openedAtMs + 30_000), false);
+  assert.equal(trainsAreStale(null, openedAtMs, openedAtMs + 61_000), true);
+  assert.equal(trainsAreStale(loadedAtMs, openedAtMs, loadedAtMs + 60_000), false);
+  assert.equal(trainsAreStale(loadedAtMs, openedAtMs, loadedAtMs + 61_000), true);
+  assert.equal(trainsAgeSeconds(loadedAtMs, loadedAtMs + 90_000), 90);
 });

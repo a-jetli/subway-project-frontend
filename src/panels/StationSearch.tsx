@@ -12,8 +12,8 @@ import "./StationSearch.css";
 
 export type RouteEndName = "start" | "destination";
 
-// A route being set up or shown: the start is null until the rider picks it.
-export type RouteEnds = { start: TripEndChoice | null; destination: TripEndChoice };
+// A route being set up or shown: either end is null until the rider picks it.
+export type RouteEnds = { start: TripEndChoice | null; destination: TripEndChoice | null };
 
 type StationSearchProps = {
   groups: StationGroup[];
@@ -25,6 +25,7 @@ type StationSearchProps = {
   onStartRoute: () => void;
   onPickRouteStation: (which: RouteEndName, groupId: string) => void;
   onPickRoutePlace: (which: RouteEndName, place: Place) => void;
+  onClearRouteEnd: (which: RouteEndName) => void;
   onCloseRoute: () => void;
 };
 
@@ -40,6 +41,7 @@ export function StationSearch({
   onStartRoute,
   onPickRouteStation,
   onPickRoutePlace,
+  onClearRouteEnd,
   onCloseRoute,
 }: StationSearchProps) {
   const options = useMemo(() => buildStationOptions(groups), [groups]);
@@ -59,6 +61,7 @@ export function StationSearch({
       route={route}
       onPickRouteStation={onPickRouteStation}
       onPickRoutePlace={onPickRoutePlace}
+      onClearRouteEnd={onClearRouteEnd}
       onCloseRoute={onCloseRoute}
     />;
   }
@@ -194,12 +197,20 @@ type RouteFormProps = {
   route: RouteEnds;
   onPickRouteStation: (which: RouteEndName, groupId: string) => void;
   onPickRoutePlace: (which: RouteEndName, place: Place) => void;
+  onClearRouteEnd: (which: RouteEndName) => void;
   onCloseRoute: () => void;
 };
 
 // Two stacked ends joined by a dotted line, like the route they make: the start on top, the
 // destination under it. Either can be typed; the start gets the focus while empty.
-function RouteForm({ options, route, onPickRouteStation, onPickRoutePlace, onCloseRoute }: RouteFormProps) {
+function RouteForm({
+  options,
+  route,
+  onPickRouteStation,
+  onPickRoutePlace,
+  onClearRouteEnd,
+  onCloseRoute,
+}: RouteFormProps) {
 
   return (
     <div className="route-form">
@@ -218,6 +229,7 @@ function RouteForm({ options, route, onPickRouteStation, onPickRoutePlace, onClo
           autoFocus={route.start === null}
           onPickStation={(groupId) => onPickRouteStation("start", groupId)}
           onPickPlace={(place) => onPickRoutePlace("start", place)}
+          onClear={() => onClearRouteEnd("start")}
           onEscape={onCloseRoute}
         />
         <EndField
@@ -227,6 +239,7 @@ function RouteForm({ options, route, onPickRouteStation, onPickRoutePlace, onClo
           autoFocus={false}
           onPickStation={(groupId) => onPickRouteStation("destination", groupId)}
           onPickPlace={(place) => onPickRoutePlace("destination", place)}
+          onClear={() => onClearRouteEnd("destination")}
           onEscape={onCloseRoute}
         />
       </div>
@@ -244,12 +257,13 @@ type EndFieldProps = {
   autoFocus: boolean;
   onPickStation: (groupId: string) => void;
   onPickPlace: (place: Place) => void;
+  onClear: () => void;
   onEscape: () => void;
 };
 
 // One end of the route. The pink arrow shows while there is something to submit: the end is
 // still empty, or the rider has typed over it.
-function EndField({ options, placeholder, end, autoFocus, onPickStation, onPickPlace, onEscape }: EndFieldProps) {
+function EndField({ options, placeholder, end, autoFocus, onPickStation, onPickPlace, onClear, onEscape }: EndFieldProps) {
   const [query, setQuery] = useState(() => endText(end));
   const [isEditing, setIsEditing] = useState(false);
 
@@ -277,7 +291,7 @@ function EndField({ options, placeholder, end, autoFocus, onPickStation, onPickP
       onQueryChange={changeQuery}
       onPickStation={onPickStation}
       onPickPlace={onPickPlace}
-      onClear={() => {}}
+      onClear={onClear}
       onEscape={onEscape}
     />
   );

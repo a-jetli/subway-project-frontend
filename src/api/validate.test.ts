@@ -98,6 +98,7 @@ const sampleArrivals = {
       lastStationId: "142",
       platformId: "127S",
       time: "2026-12-04T07:05:02Z",
+      departureTime: "2026-12-04T07:05:32Z",
       source: "LIVE",
       tripId: "008550_1..S15R",
       delaySeconds: 152,

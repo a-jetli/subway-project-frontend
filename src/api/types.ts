@@ -43,6 +43,8 @@ export type Arrival = {
   lastStationId: string | null;
   platformId: string;
   time: string;
+  // When the train leaves the platform. Same as time when MTA gives no departure.
+  departureTime: string;
   source: TimeSource;
   tripId: string;
   delaySeconds: number | null;

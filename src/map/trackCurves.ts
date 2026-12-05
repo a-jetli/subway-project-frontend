@@ -79,7 +79,7 @@ function withoutRepeats(points: Point[]): Point[] {
   return result;
 }
 
-// Shift a path sideways by `offset` map units; positive is to the left of the travel direction.
+// Shift a path sideways by `offset` map units; positive is to the right of the travel direction on screen.
 export function offsetPolyline(points: Point[], offset: number): Point[] {
   const path = withoutRepeats(points);
   if (offset === 0 || path.length < 2) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildLaneGeometry, geometryPath, MITER_LIMIT, nearestRouteAcrossFamilies, nearestRouteId } from "./subwayGeometry.ts";
+import { buildLaneGeometry, buildRouteGeometry, geometryPath, MITER_LIMIT, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
 import type { LanePathSegment, RouteLanes } from "./lanes.ts";
 import type { TrackBundle } from "./trackBundles.ts";
 
@@ -66,7 +66,7 @@ test("a curve sent backward still draws from the path's own start", () => {
   assert.deepEqual(geometry.points, [{ x: 0, y: 0 }, { x: 5, y: -4 }, { x: 10, y: 0 }]);
 });
 
-test("nearestRouteId picks the right route on separated bundle lanes in the same family", () => {
+test("nearestRouteAcrossFamilies picks the right route on separated bundle lanes in the same family", () => {
   const bundlePositions = new Map([
     ["r30", { x: 0, y: 0 }],
     ["r31", { x: 100, y: 20 }],
@@ -89,8 +89,9 @@ test("nearestRouteId picks the right route on separated bundle lanes in the same
     ["N", new Set(["r30:r31"])],
     ["Q", new Set(["d24:r30"])],
   ]);
-  assert.equal(nearestRouteId(yellowRoute, routeSegments, bundlePositions, new Map(), { x: 50, y: 20 }, 10, bundles), "N");
-  assert.equal(nearestRouteId(yellowRoute, routeSegments, bundlePositions, new Map(), { x: 50, y: -20 }, 10, bundles), "Q");
+  const candidates = [buildRouteGeometry(yellowRoute, routeSegments, bundlePositions, new Map(), 10, bundles)];
+  assert.equal(nearestRouteAcrossFamilies(candidates, { x: 50, y: 20 }), "N");
+  assert.equal(nearestRouteAcrossFamilies(candidates, { x: 50, y: -20 }), "Q");
 });
 
 test("nearestRouteAcrossFamilies picks the closest family lane regardless of SVG draw order", () => {
@@ -108,15 +109,37 @@ test("nearestRouteAcrossFamilies picks the closest family lane regardless of SVG
     ],
   }];
   const candidates = [
-    {
-      route: { routeId: "family-B", paths: [[segment("d22", "r30", 0)]] },
-      routeSegments: new Map([["B", new Set(["d22:r30"])]]),
-    },
-    {
-      route: { routeId: "family-N", paths: [[segment("q01", "r30", 0)]] },
-      routeSegments: new Map([["N", new Set(["q01:r30"])]]),
-    },
+    buildRouteGeometry(
+      { routeId: "family-B", paths: [[segment("d22", "r30", 0)]] },
+      new Map([["B", new Set(["d22:r30"])]]),
+      bundlePositions,
+      new Map(),
+      10,
+      bundles,
+    ),
+    buildRouteGeometry(
+      { routeId: "family-N", paths: [[segment("q01", "r30", 0)]] },
+      new Map([["N", new Set(["q01:r30"])]]),
+      bundlePositions,
+      new Map(),
+      10,
+      bundles,
+    ),
   ];
-  assert.equal(nearestRouteAcrossFamilies(candidates, bundlePositions, new Map(), { x: 50, y: -5 }, 10, bundles), "B");
-  assert.equal(nearestRouteAcrossFamilies(candidates, bundlePositions, new Map(), { x: 50, y: 5 }, 10, bundles), "N");
+  assert.equal(nearestRouteAcrossFamilies(candidates, { x: 50, y: -5 }), "B");
+  assert.equal(nearestRouteAcrossFamilies(candidates, { x: 50, y: 5 }), "N");
+});
+
+test("buildRouteGeometry matches buildLaneGeometry and caches offset points for hover lookup", () => {
+  const curves = new Map([["a:b", { fromStationId: "a", points: [{ x: 0, y: 0 }, { x: 5, y: -4 }, { x: 10, y: 0 }] }]]);
+  const testRoute = route([segment("a", "b", 1), segment("b", "c", -1)]);
+  const routeSegments = new Map([
+    ["A", new Set(["a:b"])],
+    ["C", new Set(["b:c"])],
+  ]);
+  const built = buildRouteGeometry(testRoute, routeSegments, positions, curves, 2);
+  assert.deepEqual(built.lines, buildLaneGeometry(testRoute, positions, curves, 2));
+  assert.equal(nearestRouteAcrossFamilies([built], { x: 5, y: -2 }), "A");
+  assert.equal(nearestRouteAcrossFamilies([built], { x: 15, y: -2 }), "C");
+  assert.equal(nearestRouteAcrossFamilies([], { x: 5, y: 0 }), null);
 });

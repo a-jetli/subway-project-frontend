@@ -50,3 +50,19 @@ test("the backend's walk refusal becomes rider copy, other reasons pass through"
   assert.equal(tripErrorMessage("from is outside New York City."), "from is outside New York City.");
   assert.equal(tripErrorMessage(null), "Couldn't plan the trip. Check that the backend is running and try again.");
 });
+
+test("once the first train has left, the trip says so and counts as missed", () => {
+  const point = { stationId: null, complexId: null, name: null, latitude: 40.7, longitude: -74 };
+  const walk = { type: "WALK" as const, routeId: null, directionLabel: null, headsign: null, tripId: null,
+    from: point, to: point, departure: "2026-12-04T21:40:00Z", arrival: "2026-12-04T21:45:00Z", stops: [] };
+  const ride = { ...walk, type: "RIDE" as const, routeId: "1", departure: "2026-12-04T21:46:00Z", arrival: "2026-12-04T22:05:00Z" };
+  const missedTrip = { ...journey("2026-12-04T21:40:00Z", "2026-12-04T22:05:00Z", 1), legs: [walk, ride] };
+
+  const headline = tripHeadline(missedTrip, NOW);
+  assert.equal(headline.missed, true);
+  assert.equal(headline.detail, "25 min, no changes. The first train left at 4:46 PM.");
+
+  const beforeTheTrain = tripHeadline(missedTrip, Date.parse("2026-12-04T21:45:30Z"));
+  assert.equal(beforeTheTrain.missed, false);
+  assert.equal(beforeTheTrain.detail, "25 min, no changes. Leave now.");
+});

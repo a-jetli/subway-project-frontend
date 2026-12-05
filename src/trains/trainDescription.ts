@@ -6,7 +6,7 @@ import { classifyTrain, estimateProgress } from "./positionEstimate.ts";
 // The words on the train sheet (design.md, Panels), built only from what /api/trains sends.
 
 // Sign labels that read well on their own. Others ("Manhattan", "Last Stop") need context.
-const STANDALONE_SIGNS = new Set(["Uptown", "Downtown", "Northbound", "Southbound", "Eastbound", "Westbound"]);
+export const STANDALONE_SIGNS = new Set(["Uptown", "Downtown", "Northbound", "Southbound", "Eastbound", "Westbound"]);
 
 // Where the train is headed: "Toward Far Rockaway-Mott Av", "Downtown", or "Northbound".
 export function trainDirectionText(train: Train): string {
