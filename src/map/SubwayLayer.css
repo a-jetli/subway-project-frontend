@@ -24,3 +24,9 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+/* A planned trip dims the whole subway, labels included, so the pink route reads first. Lighter than a
+   focused line's 13%, so the rider can still read the stations around the route. */
+.subway-layer--dimmed {
+  opacity: 0.35;
+}

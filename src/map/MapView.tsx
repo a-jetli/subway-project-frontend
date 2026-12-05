@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, Ref } from "react";
-import { TILE_VEIL_OPACITY, TILE_URL_TEMPLATE } from "../config.ts";
+import type { ReactNode, Ref } from "react";
+import { TILE_FILTER, TILE_URL_TEMPLATE } from "../config.ts";
 import { CITY_BOUNDS, NO_INSETS } from "./camera.ts";
 import type { Insets } from "./camera.ts";
 import { localPoint } from "./localCoordinates.ts";
@@ -118,30 +118,10 @@ function TileImages({ tiles, onLoad }: TileImagesProps) {
   });
 }
 
-function TileVeil({ tiles }: TileImagesProps) {
-  if (tiles.length === 0) {
-    return null;
-  }
-  const first = tiles[0];
-  const last = tiles[tiles.length - 1];
-  const size = TILE_SIZE * 2 ** (WORLD_ZOOM - first.z);
-  const point = localPoint({ x: first.x * size, y: first.y * size });
-  return (
-    <rect
-      x={point.x}
-      y={point.y}
-      width={(last.x - first.x + 1) * size}
-      height={(last.y - first.y + 1) * size}
-      fill="white"
-      fillOpacity={TILE_VEIL_OPACITY}
-      pointerEvents="none"
-    />
-  );
-}
-
 // Children use localPoint(toWorld()) coordinates. Function children receive the integer tile zoom.
 export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear, onScaleChange }: MapViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const tileGroupRef = useRef<SVGGElement>(null);
   const groupRef = useRef<SVGGElement>(null);
   const controllerRef = useRef<MapController | null>(null);
   const onClearRef = useRef(onClear);
@@ -166,8 +146,9 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
 
   useEffect(() => {
     const svg = svgRef.current;
+    const tileGroup = tileGroupRef.current;
     const group = groupRef.current;
-    if (svg === null || group === null) {
+    if (svg === null || tileGroup === null || group === null) {
       return;
     }
 
@@ -192,7 +173,7 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
 
     const controller = createMapController({
       svg,
-      group,
+      cameraGroups: [tileGroup, group],
       onZoomStep: setZoomStepNumber,
       insets: insetsRef.current,
       onView: updateTiles,
@@ -235,24 +216,22 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
     overlay = children(scale);
   }
 
-  const bottomBarStyle: CSSProperties = {
-    right: insets.right + 12,
-  };
-
   return <div className="map-view">
     <svg ref={svgRef} className="map-view__canvas" aria-label="New York City street map" role="group">
-      <g ref={groupRef}>
-        <g>
-          <g className="map-view__tiles" pointerEvents="none">
-            <g><TileImages tiles={tileSet.previous} /></g>
-            <g><TileImages tiles={tileSet.current} onLoad={tileLoaded} /></g>
-          </g>
-          <TileVeil tiles={tileSet.current} />
-          {overlay}
+      {/* The filter sits outside the camera scale on purpose. Safari and Firefox size a filter's
+          buffer in the filtered group's own units and cap it; inside the camera those units are
+          screen pixels divided by the zoom, so a zoomed-out map drew only a top-left corner. */}
+      <g className="map-view__tiles" pointerEvents="none" style={{ filter: TILE_FILTER }}>
+        <g ref={tileGroupRef}>
+          <g><TileImages tiles={tileSet.previous} /></g>
+          <g><TileImages tiles={tileSet.current} onLoad={tileLoaded} /></g>
         </g>
       </g>
+      <g ref={groupRef}>
+        <g>{overlay}</g>
+      </g>
     </svg>
-    <div className="map-view__bottom" style={bottomBarStyle}>
+    <div className="map-view__bottom">
       <div className="map-view__bottom-left">
         <div className="map-view__controls" aria-label="Map controls">
           <button
@@ -282,9 +261,11 @@ export function MapView({ children, ref, insets = NO_INSETS, statusSlot, onClear
         {statusSlot}
       </div>
       <div className="map-view__credit">
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-        <span className="map-view__credit-full">Data from the MTA, served through our own server.</span>
-        <span className="map-view__credit-short">Data from the MTA</span>
+        <span>Data from MTA's API</span>
+        <span>
+          <span className="map-view__credit-full">Map via </span>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+        </span>
         <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">
           <span className="map-view__credit-full">Report a map error</span>
           <span className="map-view__credit-short">Fix map</span>

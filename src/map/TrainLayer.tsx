@@ -7,6 +7,7 @@ import type { TrainClassification } from "../trains/positionEstimate.ts";
 import { advanceMarker, easedEstimate, headingAtStation, laneLookup, pointOnLane, spotPastStation } from "../trains/trainPlacement.ts";
 import type { FamilyLanes, LaneLookup, TrainMarker, TrainSpot } from "../trains/trainPlacement.ts";
 import { mapSizes } from "./mapSizes.ts";
+import type { TrackCurves } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 import "./TrainLayer.css";
 
@@ -15,6 +16,7 @@ type TrainLayerProps = {
   focusedRouteId: string | null;
   familyLanes: FamilyLanes[];
   positions: ReadonlyMap<string, Point>;
+  curves: TrackCurves<Point>;
   // Lane gap in map units, the same one the lines were drawn with.
   laneGap: number;
   scale: number;
@@ -55,6 +57,7 @@ function trainsOnLine(trains: Train[], routeId: string | null, nowMs: number): S
 type Placement = {
   lookup: LaneLookup;
   positions: ReadonlyMap<string, Point>;
+  curves: TrackCurves<Point>;
   laneGap: number;
   // How far past its station a stopped train sits, in map units.
   pastStation: number;
@@ -68,7 +71,7 @@ function placeTrain(train: Train, markers: Map<string, TrainMarker>, elapsedMs: 
   const marker = advanceMarker(markers.get(train.tripId), estimate, elapsedMs);
   markers.set(train.tripId, marker);
   if (estimate.kind === "between") {
-    const spot = pointOnLane(easedEstimate(estimate, marker), train.routeId, placement.lookup, placement.positions, placement.laneGap);
+    const spot = pointOnLane(easedEstimate(estimate, marker), train.routeId, placement.lookup, placement.positions, placement.curves, placement.laneGap);
     if (spot === null) {
       return null;
     }
@@ -138,7 +141,7 @@ function Sonar({ shown, positions, radius, isStale }: SonarProps) {
 }
 
 export function TrainLayer({
-  trains, focusedRouteId, familyLanes, positions, laneGap, scale, isStale, selectedTripId, onSelectTrain,
+  trains, focusedRouteId, familyLanes, positions, curves, laneGap, scale, isStale, selectedTripId, onSelectTrain,
 }: TrainLayerProps) {
   const lookup = useMemo(() => laneLookup(familyLanes), [familyLanes]);
   const markersRef = useRef(new Map<string, TrainMarker>());
@@ -155,7 +158,7 @@ export function TrainLayer({
   const dash = `${outline * 2} ${outline * 1.5}`;
   // Clear the biggest station dot, plus a small gap.
   const pastStation = (sizes.dotRadii[2] + sizes.dotOutline) / scale + markerHalf + 2 / scale;
-  const placement: Placement = { lookup, positions, laneGap, pastStation };
+  const placement: Placement = { lookup, positions, curves, laneGap, pastStation };
   // The ticking timer reads the latest placement without restarting on every render.
   const placementRef = useRef(placement);
   placementRef.current = placement;

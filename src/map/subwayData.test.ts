@@ -4,7 +4,7 @@ import type { Complex, Line } from "../api/types.ts";
 import { coordinateBounds, routeBounds } from "./subwayData.ts";
 
 const complexes: Complex[] = [{
-  complexId: "hub", name: "Hub", latitude: 40, longitude: -74, routeIds: ["A"],
+  complexId: "hub", groupId: "hub", name: "Hub", latitude: 40, longitude: -74, routeIds: ["A"],
   stations: [
     { stationId: "one", name: "One", latitude: 40.1, longitude: -74.1, routeIds: ["A"], northLabel: null, southLabel: null },
     { stationId: "two", name: "Two", latitude: 40.2, longitude: -74.2, routeIds: ["A"], northLabel: null, southLabel: null },

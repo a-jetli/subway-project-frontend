@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildLaneGeometry, geometryPath, MITER_LIMIT } from "./subwayGeometry.ts";
+import { buildLaneGeometry, geometryPath, MITER_LIMIT, nearestRouteAcrossFamilies, nearestRouteId } from "./subwayGeometry.ts";
 import type { LanePathSegment, RouteLanes } from "./lanes.ts";
+import type { TrackBundle } from "./trackBundles.ts";
 
 function segment(from: string, to: string, laneIndex = 1): LanePathSegment {
   return { fromStationId: from, toStationId: to, stretchId: 0, laneIndex, normal: { x: 0, y: 1 } };
@@ -14,13 +15,13 @@ function route(segments: LanePathSegment[]): RouteLanes {
 }
 
 test("a straight lane stays offset through its middle station in one polyline", () => {
-  const geometry = buildLaneGeometry(route([segment("a", "b"), segment("b", "c")]), positions, 2);
+  const geometry = buildLaneGeometry(route([segment("a", "b"), segment("b", "c")]), positions, new Map(), 2);
   assert.deepEqual(geometry[0].points, [{ x: 0, y: 2 }, { x: 10, y: 2 }, { x: 20, y: 2 }]);
   assert.equal(geometryPath(geometry).split("M").length - 1, 1);
 });
 
 test("a lane change crosses the station center only at the changed station", () => {
-  const [geometry] = buildLaneGeometry(route([segment("a", "b"), segment("b", "c", -1)]), positions, 2);
+  const [geometry] = buildLaneGeometry(route([segment("a", "b"), segment("b", "c", -1)]), positions, new Map(), 2);
   assert.deepEqual(geometry.points, [{ x: 0, y: 2 }, { x: 10, y: 2 }, { x: 10, y: 0 }, { x: 10, y: -2 }, { x: 20, y: -2 }]);
 });
 
@@ -29,7 +30,7 @@ test("a bend joins at the offset line intersection", () => {
   bent.set("c", { x: 10, y: 10 });
   const turn = segment("b", "c");
   turn.normal = { x: -1, y: 0 };
-  const [geometry] = buildLaneGeometry(route([segment("a", "b"), turn]), bent, 2);
+  const [geometry] = buildLaneGeometry(route([segment("a", "b"), turn]), bent, new Map(), 2);
   assert.deepEqual(geometry.points[1], { x: 8, y: 2 });
 });
 
@@ -38,7 +39,7 @@ test("a sharp miter is capped instead of spiking", () => {
   bent.set("c", { x: 0, y: 1 });
   const turn = segment("b", "c");
   turn.normal = { x: -1, y: -10 };
-  const [geometry] = buildLaneGeometry(route([segment("a", "b"), turn]), bent, 2);
+  const [geometry] = buildLaneGeometry(route([segment("a", "b"), turn]), bent, new Map(), 2);
   const corner = geometry.points[1];
   assert.ok(Math.hypot(corner.x - 10, corner.y) <= 2 * MITER_LIMIT + 0.000001);
 });
@@ -46,6 +47,76 @@ test("a sharp miter is capped instead of spiking", () => {
 test("filtering a focus path never connects across a missing segment", () => {
   const extended = new Map(positions);
   extended.set("d", { x: 30, y: 0 });
-  const geometry = buildLaneGeometry(route([segment("a", "b"), segment("b", "c"), segment("c", "d")]), extended, 2, new Set(["a:b", "c:d"]));
+  const geometry = buildLaneGeometry(route([segment("a", "b"), segment("b", "c"), segment("c", "d")]), extended, new Map(), 2, new Set(["a:b", "c:d"]));
   assert.equal(geometry.length, 2);
+});
+
+test("a lane follows its track's curve, shifted to its side", () => {
+  const curves = new Map([["a:b", { fromStationId: "a", points: [{ x: 0, y: 0 }, { x: 5, y: -4 }, { x: 10, y: 0 }] }]]);
+  const [geometry] = buildLaneGeometry(route([segment("a", "b", 0)]), positions, curves, 2);
+  assert.deepEqual(geometry.points, [{ x: 0, y: 0 }, { x: 5, y: -4 }, { x: 10, y: 0 }]);
+  const [shifted] = buildLaneGeometry(route([segment("a", "b", 1)]), positions, curves, 2);
+  assert.equal(shifted.points.length, 3);
+  assert.ok(shifted.points[1].y > -4, "the left lane of an eastbound dip sits above the dip");
+});
+
+test("a curve sent backward still draws from the path's own start", () => {
+  const curves = new Map([["a:b", { fromStationId: "b", points: [{ x: 10, y: 0 }, { x: 5, y: -4 }, { x: 0, y: 0 }] }]]);
+  const [geometry] = buildLaneGeometry(route([segment("a", "b", 0)]), positions, curves, 2);
+  assert.deepEqual(geometry.points, [{ x: 0, y: 0 }, { x: 5, y: -4 }, { x: 10, y: 0 }]);
+});
+
+test("nearestRouteId picks the right route on separated bundle lanes in the same family", () => {
+  const bundlePositions = new Map([
+    ["r30", { x: 0, y: 0 }],
+    ["r31", { x: 100, y: 20 }],
+    ["d24", { x: 100, y: -20 }],
+    ["mid", { x: 100, y: 0 }],
+  ]);
+  const bundles: TrackBundle[] = [{
+    name: "Test flatbush",
+    guide: ["r30", "mid"],
+    lanes: [
+      { stationIds: ["r30", "r31"], route: "N", lane: 2 },
+      { stationIds: ["r30", "d24"], route: "Q", lane: -2 },
+    ],
+  }];
+  const yellowRoute: RouteLanes = {
+    routeId: "family-N",
+    paths: [[segment("r30", "r31", 0)], [segment("r30", "d24", 0)]],
+  };
+  const routeSegments = new Map([
+    ["N", new Set(["r30:r31"])],
+    ["Q", new Set(["d24:r30"])],
+  ]);
+  assert.equal(nearestRouteId(yellowRoute, routeSegments, bundlePositions, new Map(), { x: 50, y: 20 }, 10, bundles), "N");
+  assert.equal(nearestRouteId(yellowRoute, routeSegments, bundlePositions, new Map(), { x: 50, y: -20 }, 10, bundles), "Q");
+});
+
+test("nearestRouteAcrossFamilies picks the closest family lane regardless of SVG draw order", () => {
+  const bundlePositions = new Map([
+    ["q01", { x: 0, y: 0 }],
+    ["d22", { x: 0, y: -15 }],
+    ["r30", { x: 100, y: 0 }],
+  ]);
+  const bundles: TrackBundle[] = [{
+    name: "Test bridge",
+    guide: ["q01", "r30"],
+    lanes: [
+      { stationIds: ["q01", "r30"], route: "N", lane: 0.5 },
+      { stationIds: ["d22", "r30"], route: "D", lane: -0.5 },
+    ],
+  }];
+  const candidates = [
+    {
+      route: { routeId: "family-B", paths: [[segment("d22", "r30", 0)]] },
+      routeSegments: new Map([["B", new Set(["d22:r30"])]]),
+    },
+    {
+      route: { routeId: "family-N", paths: [[segment("q01", "r30", 0)]] },
+      routeSegments: new Map([["N", new Set(["q01:r30"])]]),
+    },
+  ];
+  assert.equal(nearestRouteAcrossFamilies(candidates, bundlePositions, new Map(), { x: 50, y: -5 }, 10, bundles), "B");
+  assert.equal(nearestRouteAcrossFamilies(candidates, bundlePositions, new Map(), { x: 50, y: 5 }, 10, bundles), "N");
 });

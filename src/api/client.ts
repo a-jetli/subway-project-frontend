@@ -1,18 +1,22 @@
 import { API_BASE } from "../config.ts";
-import type { Arrivals, Complex, Line, Route, Status, Train } from "./types.ts";
+import type { Arrivals, Complex, Line, Places, Route, Status, Track, Train, TripPlan } from "./types.ts";
 import {
   ApiDataError,
   parseArrivals,
   parseLines,
+  parseTracks,
+  parsePlaces,
   parseRoutes,
   parseStations,
   parseStatus,
   parseTrains,
+  parseTrips,
 } from "./validate.ts";
 
 export class ApiHttpError extends Error {
   readonly status: number;
   readonly path: string;
+  readonly serverMessage: string | null;
 
   constructor(path: string, status: number, serverMessage: string | null) {
     let message = `GET ${path} failed with status ${status}`;
@@ -23,6 +27,7 @@ export class ApiHttpError extends Error {
     this.name = "ApiHttpError";
     this.status = status;
     this.path = path;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -90,4 +95,27 @@ export function fetchArrivals(complexId: string): Promise<Arrivals> {
 
 export function fetchLines(): Promise<Line[]> {
   return fetchJson("/api/lines", parseLines);
+}
+
+export function fetchTracks(): Promise<Track[]> {
+  return fetchJson("/api/tracks", parseTracks);
+}
+
+// Nominatim's usage policy forbids search-as-you-type: call only when the rider submits, never while typing.
+export function fetchPlaces(query: string): Promise<Places> {
+  const params = new URLSearchParams({ q: query });
+  const path = `/api/places?${params.toString()}`;
+  return fetchJson(path, (data) => parsePlaces(data, path));
+}
+
+/** from and to are a station groupId or "lat,lon". With no leaveAt, the backend plans from now. */
+export function fetchTrips(from: string, to: string, leaveAt: string | null): Promise<TripPlan> {
+  const params = new URLSearchParams();
+  params.set("from", from);
+  params.set("to", to);
+  if (leaveAt !== null) {
+    params.set("leaveAt", leaveAt);
+  }
+  const path = `/api/trips?${params.toString()}`;
+  return fetchJson(path, (data) => parseTrips(data, path));
 }

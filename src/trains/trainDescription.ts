@@ -61,8 +61,9 @@ function wholeHoursAgo(iso: string, nowMs: number): string {
   return `${hours} hours`;
 }
 
-// Why the train is drawn where it is, in plain words.
-export function placementText(train: Train, nowMs: number): string {
+// Why the train is drawn where it is, in plain words. Null for a normal stopped
+// train, since its position needs no explanation.
+export function placementText(train: Train, nowMs: number): string | null {
   const classification = classifyTrain(train, nowMs);
   if (classification === "ghost") {
     return `MTA has not moved this train in ${wholeHoursAgo(train.positionTime, nowMs)}. It is probably parked, so we draw it hollow.`;
@@ -71,7 +72,7 @@ export function placementText(train: Train, nowMs: number): string {
     return "A planned trip with no train assigned yet. We draw it hollow, where the timetable puts it, not where a train was seen.";
   }
   if (train.status === "STOPPED_AT") {
-    return "Drawn just past the station, facing the way it travels.";
+    return null;
   }
   const estimate = estimateProgress(train, nowMs);
   if (estimate.kind === "between" && train.previousStop !== null && train.nextStop !== null) {

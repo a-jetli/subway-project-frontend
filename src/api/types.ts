@@ -1,4 +1,4 @@
-// Mirrors the JSON shapes in the backend's ApiJson.java, plus /api/lines.
+// Mirrors the JSON shapes in the backend's ApiJson.java.
 // Timestamps stay ISO-8601 strings as the API sends them.
 
 export type Direction = "NORTH" | "SOUTH";
@@ -19,6 +19,7 @@ export type Station = {
 
 export type Complex = {
   complexId: string;
+  groupId: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -39,6 +40,7 @@ export type Arrival = {
   direction: Direction;
   directionLabel: string | null;
   headsign: string;
+  lastStationId: string | null;
   platformId: string;
   time: string;
   source: TimeSource;
@@ -99,7 +101,75 @@ export type Status = {
   feeds: FeedStatus[];
 };
 
+// GET /api/tracks: the real track between two neighboring stations, starting at stationIds[0].
+// Pairs the schedule has no shape for are absent; the map draws those straight.
+export type Track = {
+  stationIds: [string, string];
+  points: { latitude: number; longitude: number }[];
+};
+
 export type Line = {
   routeId: string;
   paths: string[][];
+};
+
+export type Place = {
+  name: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+};
+
+export type Places = {
+  places: Place[];
+};
+
+export type LegType = "WALK" | "RIDE";
+
+export type TripPoint = {
+  stationId: string | null;
+  complexId: string | null;
+  name: string | null;
+  latitude: number;
+  longitude: number;
+};
+
+export type RideStop = {
+  stationId: string;
+  complexId: string;
+  name: string;
+  time: string;
+};
+
+export type Leg = {
+  type: LegType;
+  routeId: string | null;
+  directionLabel: string | null;
+  headsign: string | null;
+  tripId: string | null;
+  from: TripPoint;
+  to: TripPoint;
+  departure: string;
+  arrival: string;
+  stops: RideStop[];
+};
+
+export type Wait = {
+  stationName: string | null;
+  from: string;
+  until: string;
+};
+
+export type Journey = {
+  departure: string;
+  arrival: string;
+  rides: number;
+  longestWait: Wait | null;
+  legs: Leg[];
+};
+
+export type TripPlan = {
+  askedFor: string;
+  journeys: Journey[];
+  closuresAvoided: string[];
 };

@@ -11,8 +11,18 @@ import type {
   Station,
   Status,
   TimeSource,
+  Track,
   Train,
   TrainStatus,
+  Journey,
+  Leg,
+  LegType,
+  Place,
+  Places,
+  RideStop,
+  TripPlan,
+  TripPoint,
+  Wait,
 } from "./types.ts";
 
 export class ApiDataError extends Error {
@@ -129,6 +139,7 @@ function readComplex(value: unknown, path: string): Complex {
   const record = readObject(value, path);
   return {
     complexId: readString(record.complexId, `${path}.complexId`),
+    groupId: readString(record.groupId, `${path}.groupId`),
     name: readString(record.name, `${path}.name`),
     latitude: readNumber(record.latitude, `${path}.latitude`),
     longitude: readNumber(record.longitude, `${path}.longitude`),
@@ -155,6 +166,7 @@ function readArrival(value: unknown, path: string): Arrival {
     direction: readDirection(record.direction, `${path}.direction`),
     directionLabel: readNullableString(record.directionLabel, `${path}.directionLabel`),
     headsign: readString(record.headsign, `${path}.headsign`),
+    lastStationId: readNullableString(record.lastStationId, `${path}.lastStationId`),
     platformId: readString(record.platformId, `${path}.platformId`),
     time: readString(record.time, `${path}.time`),
     source: readTimeSource(record.source, `${path}.source`),
@@ -268,4 +280,124 @@ export function parseArrivals(
 
 export function parseLines(value: unknown): Line[] {
   return readArray(value, "/api/lines", readLine);
+}
+
+// The backend sends each point as [latitude, longitude] to keep the list small.
+function readTrackPoint(value: unknown, path: string): { latitude: number; longitude: number } {
+  const pair = readArray(value, path, readNumber);
+  if (pair.length !== 2) {
+    throw new ApiDataError(path, "[latitude, longitude]");
+  }
+  return { latitude: pair[0], longitude: pair[1] };
+}
+
+function readTrack(value: unknown, path: string): Track {
+  const record = readObject(value, path);
+  const stationIds = readStringList(record.stationIds, `${path}.stationIds`);
+  if (stationIds.length !== 2) {
+    throw new ApiDataError(`${path}.stationIds`, "two station IDs");
+  }
+  const points = readArray(record.points, `${path}.points`, readTrackPoint);
+  if (points.length < 2) {
+    throw new ApiDataError(`${path}.points`, "at least two points");
+  }
+  return { stationIds: [stationIds[0], stationIds[1]], points };
+}
+
+export function parseTracks(value: unknown): Track[] {
+  return readArray(value, "/api/tracks", readTrack);
+}
+
+function readLegType(value: unknown, path: string): LegType {
+  if (value === "WALK" || value === "RIDE") {
+    return value;
+  }
+  throw new ApiDataError(path, '"WALK" or "RIDE"');
+}
+
+function readPlace(value: unknown, path: string): Place {
+  const record = readObject(value, path);
+  return {
+    name: readString(record.name, `${path}.name`),
+    label: readString(record.label, `${path}.label`),
+    latitude: readNumber(record.latitude, `${path}.latitude`),
+    longitude: readNumber(record.longitude, `${path}.longitude`),
+  };
+}
+
+function readTripPoint(value: unknown, path: string): TripPoint {
+  const record = readObject(value, path);
+  return {
+    stationId: readNullableString(record.stationId, `${path}.stationId`),
+    complexId: readNullableString(record.complexId, `${path}.complexId`),
+    name: readNullableString(record.name, `${path}.name`),
+    latitude: readNumber(record.latitude, `${path}.latitude`),
+    longitude: readNumber(record.longitude, `${path}.longitude`),
+  };
+}
+
+function readRideStop(value: unknown, path: string): RideStop {
+  const record = readObject(value, path);
+  return {
+    stationId: readString(record.stationId, `${path}.stationId`),
+    complexId: readString(record.complexId, `${path}.complexId`),
+    name: readString(record.name, `${path}.name`),
+    time: readString(record.time, `${path}.time`),
+  };
+}
+
+function readLeg(value: unknown, path: string): Leg {
+  const record = readObject(value, path);
+  return {
+    type: readLegType(record.type, `${path}.type`),
+    routeId: readNullableString(record.routeId, `${path}.routeId`),
+    directionLabel: readNullableString(record.directionLabel, `${path}.directionLabel`),
+    headsign: readNullableString(record.headsign, `${path}.headsign`),
+    tripId: readNullableString(record.tripId, `${path}.tripId`),
+    from: readTripPoint(record.from, `${path}.from`),
+    to: readTripPoint(record.to, `${path}.to`),
+    departure: readString(record.departure, `${path}.departure`),
+    arrival: readString(record.arrival, `${path}.arrival`),
+    stops: readArray(record.stops, `${path}.stops`, readRideStop),
+  };
+}
+
+function readWait(value: unknown, path: string): Wait {
+  const record = readObject(value, path);
+  return {
+    stationName: readNullableString(record.stationName, `${path}.stationName`),
+    from: readString(record.from, `${path}.from`),
+    until: readString(record.until, `${path}.until`),
+  };
+}
+
+function readJourney(value: unknown, path: string): Journey {
+  const record = readObject(value, path);
+  let longestWait: Wait | null = null;
+  if (record.longestWait !== null) {
+    longestWait = readWait(record.longestWait, `${path}.longestWait`);
+  }
+  return {
+    departure: readString(record.departure, `${path}.departure`),
+    arrival: readString(record.arrival, `${path}.arrival`),
+    rides: readNumber(record.rides, `${path}.rides`),
+    longestWait,
+    legs: readArray(record.legs, `${path}.legs`, readLeg),
+  };
+}
+
+export function parsePlaces(value: unknown, endpoint = "/api/places"): Places {
+  const record = readObject(value, endpoint);
+  return {
+    places: readArray(record.places, `${endpoint}.places`, readPlace),
+  };
+}
+
+export function parseTrips(value: unknown, endpoint = "/api/trips"): TripPlan {
+  const record = readObject(value, endpoint);
+  return {
+    askedFor: readString(record.askedFor, `${endpoint}.askedFor`),
+    journeys: readArray(record.journeys, `${endpoint}.journeys`, readJourney),
+    closuresAvoided: readStringList(record.closuresAvoided, `${endpoint}.closuresAvoided`),
+  };
 }

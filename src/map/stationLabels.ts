@@ -9,6 +9,7 @@ import type { Point } from "./webMercator.ts";
 export type MapStation = {
   stationId: string;
   complexId: string;
+  groupId: string;
   name: string;
   point: Point;
   // Routes stopping at this station itself, and at the whole complex. Focus uses the first,
@@ -111,6 +112,7 @@ export function mapStations(complexes: Complex[], junctions: ReadonlySet<string>
       result.push({
         stationId: station.stationId,
         complexId: complex.complexId,
+        groupId: complex.groupId,
         name: complex.name,
         // Always the station's own position, so a dot sits on the line that stops there.
         point: localPoint(toWorld(station)),

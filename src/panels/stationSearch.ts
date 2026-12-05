@@ -1,21 +1,24 @@
-import type { Complex } from "../api/types.ts";
+import type { Place } from "../api/types.ts";
 import { lineLabel } from "../lineColors.ts";
+import type { StationGroup } from "../stationGroups.ts";
 
 export type StationSearchOption = {
-  complexId: string;
+  groupId: string;
   label: string;
   name: string;
   routeCount: number;
 };
 
-function distinctRouteLabels(routeIds: string[]): string[] {
+// One route per line mark: an express variant folds into its parent (6X into 6), and routes that
+// share a label (the three S shuttles) appear once.
+export function distinctRouteIds(routeIds: string[]): string[] {
   const present = new Set<string>();
   for (const routeId of routeIds) {
     present.add(routeId.toUpperCase());
   }
 
   const seenLabels = new Set<string>();
-  const labels: string[] = [];
+  const distinct: string[] = [];
   for (const routeId of routeIds) {
     const normalized = routeId.toUpperCase();
     const isExpressWithParent =
@@ -28,45 +31,53 @@ function distinctRouteLabels(routeIds: string[]): string[] {
     const label = lineLabel(routeId);
     if (!seenLabels.has(label)) {
       seenLabels.add(label);
-      labels.push(label);
+      distinct.push(routeId);
     }
+  }
+  return distinct;
+}
+
+function distinctRouteLabels(routeIds: string[]): string[] {
+  const labels: string[] = [];
+  for (const routeId of distinctRouteIds(routeIds)) {
+    labels.push(lineLabel(routeId));
   }
   return labels;
 }
 
-export function buildStationOptions(complexes: Complex[]): StationSearchOption[] {
+export function buildStationOptions(groups: StationGroup[]): StationSearchOption[] {
   const nameCounts = new Map<string, number>();
-  for (const complex of complexes) {
-    const previous = nameCounts.get(complex.name) ?? 0;
-    nameCounts.set(complex.name, previous + 1);
+  for (const group of groups) {
+    const previous = nameCounts.get(group.name) ?? 0;
+    nameCounts.set(group.name, previous + 1);
   }
 
   const baseLabels = new Map<string, string>();
   const labelCounts = new Map<string, number>();
-  for (const complex of complexes) {
-    const count = nameCounts.get(complex.name) ?? 0;
-    let label = complex.name;
+  for (const group of groups) {
+    const count = nameCounts.get(group.name) ?? 0;
+    let label = group.name;
     if (count > 1) {
-      const routeLabels = distinctRouteLabels(complex.routeIds);
+      const routeLabels = distinctRouteLabels(group.routeIds);
       if (routeLabels.length > 0) {
-        label = `${complex.name} (${routeLabels.join(", ")})`;
+        label = `${group.name} (${routeLabels.join(", ")})`;
       }
     }
-    baseLabels.set(complex.complexId, label);
+    baseLabels.set(group.groupId, label);
     labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
   }
 
   const options: StationSearchOption[] = [];
-  for (const complex of complexes) {
-    let label = baseLabels.get(complex.complexId) ?? complex.name;
+  for (const group of groups) {
+    let label = baseLabels.get(group.groupId) ?? group.name;
     if ((labelCounts.get(label) ?? 0) > 1) {
-      label = `${label} [${complex.complexId}]`;
+      label = `${label} [${group.groupId}]`;
     }
     options.push({
-      complexId: complex.complexId,
+      groupId: group.groupId,
       label,
-      name: complex.name,
-      routeCount: distinctRouteLabels(complex.routeIds).length,
+      name: group.name,
+      routeCount: distinctRouteLabels(group.routeIds).length,
     });
   }
 
@@ -137,4 +148,64 @@ export function submitStationQuery(
     return pickBestCandidate(prefixMatches);
   }
   return pickBestCandidate(substringMatches);
+}
+
+type SearchSubmission =
+  | { kind: "station"; groupId: string; label: string }
+  | { kind: "place"; text: string }
+  | { kind: "nothing" };
+
+export function submitSearchQuery(
+  query: string,
+  options: StationSearchOption[],
+): SearchSubmission {
+  const station = submitStationQuery(query, options);
+  if (station !== null) {
+    return { kind: "station", groupId: station.groupId, label: station.label };
+  }
+  const text = query.trim();
+  if (text.length === 0) {
+    return { kind: "nothing" };
+  }
+  return { kind: "place", text };
+}
+
+export function shortPlaceAddress(place: Place): string {
+  let address = place.label.trim();
+  const name = place.name.trim();
+  const leadingText = address.slice(0, name.length);
+  const afterName = address.slice(name.length).trimStart();
+  const startsWithName = leadingText.toLowerCase() === name.toLowerCase() && afterName.startsWith(",");
+  if (address.toLowerCase() === name.toLowerCase()) {
+    return "";
+  }
+  if (startsWithName) {
+    address = afterName.slice(1);
+  }
+
+  const labelParts: string[] = [];
+  for (const part of address.split(",")) {
+    const trimmed = part.trim();
+    if (trimmed.length > 0) {
+      labelParts.push(trimmed);
+    }
+  }
+
+  const parts: string[] = [];
+  for (let index = 0; index < labelParts.length; index += 1) {
+    let part = labelParts[index];
+    const isHouseNumber = /^\d\S*$/.test(part);
+    if (isHouseNumber && index + 1 < labelParts.length) {
+      part = `${part} ${labelParts[index + 1]}`;
+      index += 1;
+      if (part.toLowerCase() === name.toLowerCase()) {
+        continue;
+      }
+    }
+    parts.push(part);
+    if (parts.length === 3) {
+      break;
+    }
+  }
+  return parts.join(", ");
 }

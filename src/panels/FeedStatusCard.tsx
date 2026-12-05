@@ -1,5 +1,13 @@
+import { useCallback, useId, useRef, useState } from "react";
 import type { Status } from "../api/types.ts";
-import { STALE_AFTER_SECONDS, computeFeedFreshness, formatFeedAge, pollProgress } from "../time.ts";
+import {
+  STALE_AFTER_SECONDS,
+  computeFeedFreshness,
+  formatClockTime,
+  formatFeedAge,
+  pollProgress,
+} from "../time.ts";
+import { HelpPanel } from "./HelpPanel.tsx";
 import "./FeedStatusCard.css";
 
 const RING_RADIUS = 7;
@@ -18,6 +26,23 @@ export function FeedStatusCard({
   statusError,
   nowMs,
 }: FeedStatusCardProps) {
+  const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
+  const helpPanelId = useId();
+
+  const handleCloseHelp = useCallback(() => {
+    setIsHelpOpen(false);
+    helpButtonRef.current?.focus();
+  }, []);
+
+  function handleToggleHelp() {
+    if (isHelpOpen) {
+      handleCloseHelp();
+    } else {
+      setIsHelpOpen(true);
+    }
+  }
+
   let freshness = null;
   if (status !== null && statusFetchedAtMs !== null) {
     freshness = computeFeedFreshness(status, statusFetchedAtMs, nowMs);
@@ -27,23 +52,14 @@ export function FeedStatusCard({
   const isStale = freshness !== null && freshness.isStale;
   const isWarning = isUnreachable || isStale;
 
-  let progress = pollProgress(statusFetchedAtMs, nowMs);
+  let progress = 0;
   if (isUnreachable) {
     progress = 1;
+  } else if (status !== null) {
+    progress = pollProgress(statusFetchedAtMs, nowMs);
   }
   const strokeOffset = RING_CIRCUMFERENCE * (1 - progress);
-
-  let updatedText = "Connecting...";
-  if (isUnreachable) {
-    updatedText = "Server unreachable";
-  } else if (freshness !== null && freshness.newestAgeSeconds === null) {
-    updatedText = "Waiting for live feed";
-  } else if (statusFetchedAtMs !== null) {
-    // Time since our last check, not MTA's data age, so the text resets with the ring.
-    // MTA's data age still drives the stale warning below.
-    const secondsSinceCheck = (nowMs - statusFetchedAtMs) / 1000;
-    updatedText = `Checked ${formatFeedAge(secondsSinceCheck)} ago`;
-  }
+  const clockTime = formatClockTime(new Date(nowMs));
 
   let staleDetail = "";
   if (freshness !== null && isStale) {
@@ -60,9 +76,9 @@ export function FeedStatusCard({
     }
   }
 
-  let cardClassName = "feed-status";
+  let clockClassName = "feed-status__clock";
   if (isWarning) {
-    cardClassName = `${cardClassName} feed-status--amber`;
+    clockClassName = `${clockClassName} feed-status__clock--amber`;
   }
 
   let ringClassName = "feed-status__ring-progress";
@@ -71,25 +87,29 @@ export function FeedStatusCard({
   }
 
   return (
-    <div className={cardClassName}>
+    <div className="feed-status-stack">
       {isUnreachable && (
-        <div className="feed-status__banner" role="alert">
-          <p className="feed-status__banner-title">Server cannot be reached</p>
-          <p className="feed-status__banner-body">
-            Check that the backend is running on port 8080, or wait for the next retry.
-          </p>
+        <div className="feed-status__note" role="alert">
+          <div className="feed-status__banner">
+            <p className="feed-status__banner-title">Server cannot be reached</p>
+            <p className="feed-status__banner-body">
+              Check that the backend is running on port 8080, or wait for the next retry.
+            </p>
+          </div>
         </div>
       )}
 
       {!isUnreachable && isStale && (
-        <div className="feed-status__banner" role="status">
-          <p className="feed-status__banner-title">Times may not be live</p>
-          <p className="feed-status__banner-body">{staleDetail}</p>
+        <div className="feed-status__note" role="status">
+          <div className="feed-status__banner">
+            <p className="feed-status__banner-title">Times may not be live</p>
+            <p className="feed-status__banner-body">{staleDetail}</p>
+          </div>
         </div>
       )}
 
-      <div className="feed-status__row">
-        <span className="feed-status__feed">
+      <div className="feed-status">
+        <div className={clockClassName}>
           <svg
             className="feed-status__ring"
             width="18"
@@ -118,9 +138,31 @@ export function FeedStatusCard({
               transform="rotate(-90 10 10)"
             />
           </svg>
-          <span className="feed-status__updated">{updatedText}</span>
-        </span>
+          <span className="feed-status__time">{clockTime}</span>
+        </div>
+
+        <span className="feed-status__divider" aria-hidden="true" />
+
+        <button
+          ref={helpButtonRef}
+          type="button"
+          className="feed-status__help-btn"
+          aria-label="How this map works"
+          aria-expanded={isHelpOpen}
+          aria-controls={helpPanelId}
+          onClick={handleToggleHelp}
+        >
+          ?
+        </button>
       </div>
+
+      {isHelpOpen && (
+        <HelpPanel
+          id={helpPanelId}
+          anchorRef={helpButtonRef}
+          onClose={handleCloseHelp}
+        />
+      )}
     </div>
   );
 }

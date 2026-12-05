@@ -14,6 +14,7 @@ import {
 const sampleComplexes: Complex[] = [
   {
     complexId: "c1",
+    groupId: "c1",
     name: "8 Av",
     latitude: 40.739777,
     longitude: -74.002578,
@@ -32,6 +33,7 @@ const sampleComplexes: Complex[] = [
   },
   {
     complexId: "c2",
+    groupId: "c2",
     name: "Canarsie-Rockaway Pkwy",
     latitude: 40.646108,
     longitude: -73.90185,

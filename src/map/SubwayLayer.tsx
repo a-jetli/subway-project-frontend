@@ -1,11 +1,15 @@
 import { memo, useMemo } from "react";
 import type { MouseEvent } from "react";
-import type { Complex, Line, Train } from "../api/types.ts";
+import type { Complex, Line, Track, Train } from "../api/types.ts";
+import { curveLookup } from "./trackCurves.ts";
+import type { TrackCurves } from "./trackCurves.ts";
+import { toWorld } from "./webMercator.ts";
 import { assignLanes } from "./lanes.ts";
 import type { RouteLanes } from "./lanes.ts";
 import { colorFamilies } from "./families.ts";
 import type { ColorFamily } from "./families.ts";
-import { buildLaneGeometry, geometryPath, nearestRouteId } from "./subwayGeometry.ts";
+import { buildLaneGeometry, geometryPath, nearestRouteAcrossFamilies } from "./subwayGeometry.ts";
+import type { RouteCandidate } from "./subwayGeometry.ts";
 import { stationPositions } from "./subwayData.ts";
 import { localPoint } from "./localCoordinates.ts";
 import { mapSizes } from "./mapSizes.ts";
@@ -18,6 +22,8 @@ import "./SubwayLayer.css";
 
 type SubwayLayerProps = {
   lines: Line[];
+  // Real track curves; until they load (or if the request fails) lines run straight between stations.
+  tracks?: Track[];
   complexes: Complex[];
   // Every station as the map draws it (stationLabels.mapStations), built once in App.
   stations: MapStation[];
@@ -27,7 +33,7 @@ type SubwayLayerProps = {
   hoveredRouteId: string | null;
   onFocusLine: (routeId: string | null) => void;
   onHoverLine: (routeId: string | null) => void;
-  onSelectComplex: (complexId: string) => void;
+  onSelectGroup: (groupId: string) => void;
   // Live trains; only the focused line's trains are drawn.
   trains?: Train[];
   isStale?: boolean;
@@ -35,6 +41,8 @@ type SubwayLayerProps = {
   onSelectTrain?: (tripId: string) => void;
   // The stop the line's stop slider points at, ringed on the map.
   markedStationId?: string | null;
+  // A planned trip is on the map, so everything here steps back (design.md, Plan a trip: the rest dims).
+  dimmed?: boolean;
 };
 
 // design.md, Interactions: a focused line drops everything else to 13%, a hovered one to 45%.
@@ -70,6 +78,23 @@ function useLocalPositions(complexes: Complex[]): Map<string, Point> {
   }, [complexes]);
 }
 
+// A shared empty list, so a missing tracks prop doesn't rebuild the curves every render.
+const NO_TRACKS: Track[] = [];
+
+function useLocalCurves(tracks: Track[]): TrackCurves<Point> {
+  return useMemo(() => {
+    const localTracks = [];
+    for (const track of tracks) {
+      const points: Point[] = [];
+      for (const coordinates of track.points) {
+        points.push(localPoint(toWorld(coordinates)));
+      }
+      localTracks.push({ stationIds: track.stationIds, points });
+    }
+    return curveLookup(localTracks);
+  }, [tracks]);
+}
+
 function useFamilyRoutes(lines: Line[], positions: Map<string, Point>): FamilyRoute[] {
   return useMemo(() => {
     if (positions.size === 0) {
@@ -90,7 +115,13 @@ function useFamilyRoutes(lines: Line[], positions: Map<string, Point>): FamilyRo
   }, [lines, positions]);
 }
 
-function familyPaths(routes: FamilyRoute[], positions: Map<string, Point>, gap: number, onlyRouteId: string | null): FamilyPath[] {
+function familyPaths(
+  routes: FamilyRoute[],
+  positions: Map<string, Point>,
+  curves: TrackCurves<Point>,
+  gap: number,
+  onlyRouteId: string | null,
+): FamilyPath[] {
   const result: FamilyPath[] = [];
   for (const { family, route } of routes) {
     let segments: Set<string> | undefined;
@@ -100,7 +131,7 @@ function familyPaths(routes: FamilyRoute[], positions: Map<string, Point>, gap: 
         continue;
       }
     }
-    const geometry = buildLaneGeometry(route, positions, gap, segments);
+    const geometry = buildLaneGeometry(route, positions, curves, gap, segments);
     result.push({ family, route, d: geometryPath(geometry) });
   }
   return result;
@@ -111,20 +142,27 @@ type LinesProps = {
   activePaths: FamilyPath[];
   sizes: MapSizes;
   activeSizes: MapSizes;
+  laneGap: number;
   scale: number;
   opacity: number;
   positions: Map<string, Point>;
+  curves: TrackCurves<Point>;
   onFocusLine: SubwayLayerProps["onFocusLine"];
   onHoverLine: SubwayLayerProps["onHoverLine"];
 };
 
-function Lines({ paths, activePaths, sizes, activeSizes, scale, opacity, positions, onFocusLine, onHoverLine }: LinesProps) {
-  function routeUnderPointer(event: MouseEvent<SVGPathElement>, path: FamilyPath): string | null {
+function Lines({ paths, activePaths, sizes, activeSizes, laneGap, scale, opacity, positions, curves, onFocusLine, onHoverLine }: LinesProps) {
+  const candidates: RouteCandidate[] = [];
+  for (const path of paths) {
+    candidates.push({ route: path.route, routeSegments: path.family.routeSegments });
+  }
+
+  function routeUnderPointer(event: MouseEvent<SVGGraphicsElement>): string | null {
     const point = mapPoint(event);
     if (point === null) {
       return null;
     }
-    return nearestRouteId(path.route, path.family.routeSegments, positions, point);
+    return nearestRouteAcrossFamilies(candidates, positions, curves, point, laneGap);
   }
 
   const casings = [];
@@ -133,19 +171,7 @@ function Lines({ paths, activePaths, sizes, activeSizes, scale, opacity, positio
   for (const path of paths) {
     casings.push(<path key={path.family.key} d={path.d} />);
     colors.push(<path key={path.family.key} d={path.d} stroke={path.family.color} />);
-    hitAreas.push(<path
-      key={path.family.key}
-      d={path.d}
-      onMouseEnter={(event) => onHoverLine(routeUnderPointer(event, path))}
-      onMouseLeave={() => onHoverLine(null)}
-      onClick={(event) => {
-        if (endedADrag(event)) {
-          return;
-        }
-        event.stopPropagation();
-        onFocusLine(routeUnderPointer(event, path));
-      }}
-    />);
+    hitAreas.push(<path key={path.family.key} d={path.d} />);
   }
   const activeCasings = [];
   const activeColors = [];
@@ -158,7 +184,21 @@ function Lines({ paths, activePaths, sizes, activeSizes, scale, opacity, positio
     <g className="subway-layer__line" opacity={opacity} pointerEvents="none" strokeWidth={sizes.lineWidth / scale}>{colors}</g>
     <g className="subway-layer__casing" pointerEvents="none" strokeWidth={activeSizes.casingWidth / scale}>{activeCasings}</g>
     <g className="subway-layer__line" pointerEvents="none" strokeWidth={activeSizes.lineWidth / scale}>{activeColors}</g>
-    <g className="subway-layer__hit-area" strokeWidth={LINE_HIT_WIDTH / scale}>{hitAreas}</g>
+    <g
+      className="subway-layer__hit-area"
+      strokeWidth={LINE_HIT_WIDTH / scale}
+      onMouseMove={(event) => onHoverLine(routeUnderPointer(event))}
+      onMouseLeave={() => onHoverLine(null)}
+      onClick={(event) => {
+        if (endedADrag(event)) {
+          return;
+        }
+        event.stopPropagation();
+        onFocusLine(routeUnderPointer(event));
+      }}
+    >
+      {hitAreas}
+    </g>
   </>;
 }
 
@@ -193,12 +233,12 @@ type DotsProps = {
   stations: MapStation[];
   scale: number;
   focusedRouteId: string | null;
-  onSelectComplex: SubwayLayerProps["onSelectComplex"];
+  onSelectGroup: SubwayLayerProps["onSelectGroup"];
 };
 
 // memo: Dots and Labels redraw only when their own props change, not on every hover
 // or train update that redraws the rest of the layer.
-const Dots = memo(function Dots({ stations, scale, focusedRouteId, onSelectComplex }: DotsProps) {
+const Dots = memo(function Dots({ stations, scale, focusedRouteId, onSelectGroup }: DotsProps) {
   function selectNearest(event: MouseEvent<SVGGElement>) {
     if (endedADrag(event)) {
       return;
@@ -210,7 +250,7 @@ const Dots = memo(function Dots({ stations, scale, focusedRouteId, onSelectCompl
     const station = nearestStation(stations, point, scale, focusedRouteId);
     if (station !== null) {
       event.stopPropagation();
-      onSelectComplex(station.complexId);
+      onSelectGroup(station.groupId);
     }
   }
 
@@ -269,22 +309,23 @@ function StopRing({ stationId, positions, sizes, scale }: StopRingProps) {
 }
 
 export const SubwayLayer = memo(function SubwayLayer({
-  lines, complexes, stations, scale, focusedRouteId, hoveredRouteId, onFocusLine, onHoverLine, onSelectComplex, trains = [], isStale = false,
-  selectedTripId = null, onSelectTrain = () => {}, markedStationId = null,
+  lines, tracks = NO_TRACKS, complexes, stations, scale, focusedRouteId, hoveredRouteId, onFocusLine, onHoverLine, onSelectGroup,
+  trains = [], isStale = false, selectedTripId = null, onSelectTrain = () => {}, markedStationId = null, dimmed = false,
 }: SubwayLayerProps) {
   const positions = useLocalPositions(complexes);
+  const curves = useLocalCurves(tracks);
   const routes = useFamilyRoutes(lines, positions);
   const sizes = mapSizes(scale);
   const laneGap = sizes.laneGap / scale;
   const activeRouteId = focusedRouteId ?? hoveredRouteId;
 
-  const paths = useMemo(() => familyPaths(routes, positions, laneGap, null), [routes, positions, laneGap]);
+  const paths = useMemo(() => familyPaths(routes, positions, curves, laneGap, null), [routes, positions, curves, laneGap]);
   const activePaths = useMemo(() => {
     if (activeRouteId === null) {
       return [];
     }
-    return familyPaths(routes, positions, laneGap, activeRouteId);
-  }, [routes, positions, laneGap, activeRouteId]);
+    return familyPaths(routes, positions, curves, laneGap, activeRouteId);
+  }, [routes, positions, curves, laneGap, activeRouteId]);
 
   const visible = useMemo(() => visibleStations(stations, scale, focusedRouteId), [stations, scale, focusedRouteId]);
   const labels = useMemo(() => placeLabels(stations, scale, focusedRouteId), [stations, scale, focusedRouteId]);
@@ -296,25 +337,33 @@ export const SubwayLayer = memo(function SubwayLayer({
     opacity = HOVER_DIM_OPACITY;
   }
 
-  return <g className="subway-layer" data-station-count={visible.length}>
+  let layerClass = "subway-layer";
+  if (dimmed) {
+    layerClass = "subway-layer subway-layer--dimmed";
+  }
+
+  return <g className={layerClass} data-station-count={visible.length}>
     <Lines
       paths={paths}
       activePaths={activePaths}
       sizes={sizes}
       activeSizes={mapSizes(scale, focusedRouteId !== null)}
+      laneGap={laneGap}
       scale={scale}
       opacity={opacity}
       positions={positions}
+      curves={curves}
       onFocusLine={onFocusLine}
       onHoverLine={onHoverLine}
     />
-    <Dots stations={visible} scale={scale} focusedRouteId={focusedRouteId} onSelectComplex={onSelectComplex} />
+    <Dots stations={visible} scale={scale} focusedRouteId={focusedRouteId} onSelectGroup={onSelectGroup} />
     <StopRing stationId={markedStationId} positions={positions} sizes={mapSizes(scale, true)} scale={scale} />
     <TrainLayer
       trains={trains}
       focusedRouteId={focusedRouteId}
       familyLanes={routes}
       positions={positions}
+      curves={curves}
       laneGap={laneGap}
       scale={scale}
       isStale={isStale}

@@ -50,7 +50,11 @@ test("a moving train with both times says how far along we place it", () => {
     },
   });
   // Scheduled run 2 min, predicted arrival 1 min away: half way.
-  assert.match(placementText(moving, nowMs), /about 50% of the way from Canal St to Chambers St/);
+  assert.match(placementText(moving, nowMs) ?? "", /about 50% of the way from Canal St to Chambers St/);
+});
+
+test("a normal stopped train needs no map placement note", () => {
+  assert.equal(placementText(train({ status: "STOPPED_AT" }), nowMs), null);
 });
 
 test("a report stamped in the future shows its time without an age", () => {
@@ -59,11 +63,11 @@ test("a report stamped in the future shows its time without an age", () => {
 });
 
 test("a moving train with no previous stop is most likely waiting at its first stop", () => {
-  assert.match(placementText(train({}), nowMs), /waiting to start its trip there/);
+  assert.match(placementText(train({}), nowMs) ?? "", /waiting to start its trip there/);
 });
 
 test("ghost and unassigned trains explain why they are hollow", () => {
   const ghost = train({ status: "STOPPED_AT", positionTime: "2026-12-04T14:00:00Z" });
-  assert.match(placementText(ghost, nowMs), /not moved this train in 3 hours/);
-  assert.match(placementText(train({ assigned: false }), nowMs), /no train assigned yet/);
+  assert.match(placementText(ghost, nowMs) ?? "", /not moved this train in 3 hours/);
+  assert.match(placementText(train({ assigned: false }), nowMs) ?? "", /no train assigned yet/);
 });

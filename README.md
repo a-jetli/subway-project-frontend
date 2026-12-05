@@ -1,6 +1,6 @@
 # Subway frontend
 
-A live map of the New York City subway with every line and station over an OpenStreetMap street map. Hover or focus a line to highlight it and see its live trains, a two-track strip of its stops, and a slider to step along it. Click a train to see what MTA last reported about it, or a station for its arrival board. Escape or a click on empty map clears the selection. Trip planning is not built yet. It's the web app for the [Java backend](../subway-project), which downloads MTA's schedule and live feeds and serves them as JSON.
+A live map of the New York City subway with every line and station over an OpenStreetMap street map. Hover or focus a line to highlight it and see its live trains, a two-track strip of its stops, and a slider to step along it. Click a train to see what MTA last reported about it, or a station for its arrival board. Escape or a click on empty map clears the selection. To plan a trip, search for a place in the top-left box and press Enter, pick it, click "Route", and type a start station or place. The fastest timetable route draws on the map in pink, and step-by-step directions replace the Lines list. The "?" beside the clock explains the map. It's the web app for the [Java backend](../subway-project), which downloads MTA's schedule and live feeds and serves them as JSON.
 
 Built with React and TypeScript, using Vite. The map is drawn by hand in SVG, with no map library.
 
@@ -35,4 +35,4 @@ A deployed build needs `VITE_API_BASE` set to the backend's address, for example
 
 ## Credits
 
-Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Transit data from the MTA, served through this project's own backend. This app is not made, licensed, or endorsed by the MTA.
+Map tiles and place search © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Transit data from the MTA, served through this project's own backend. This app is not made, licensed, or endorsed by the MTA.

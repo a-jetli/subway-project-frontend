@@ -1,0 +1,26 @@
+.place-tag { pointer-events: none; }
+.place-tag__pin { fill: var(--color-trip-pink); stroke: var(--color-ink); stroke-width: 2; }
+.place-tag__sign { overflow: visible; pointer-events: auto; }
+
+.place-tag__content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  color: var(--color-on-sign);
+  background: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--control-floor);
+  line-height: 22px;
+}
+
+.place-tag__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+

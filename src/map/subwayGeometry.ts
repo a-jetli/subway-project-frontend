@@ -1,74 +1,118 @@
 import type { LanePathSegment, RouteLanes } from "./lanes.ts";
 import { trackKey } from "./families.ts";
+import { TRACK_BUNDLES, bundledSegment } from "./trackBundles.ts";
+import type { TrackBundle } from "./trackBundles.ts";
+import { distanceToPolyline, offsetPolyline, trackPoints } from "./trackCurves.ts";
+import type { TrackCurves } from "./trackCurves.ts";
 import type { Point } from "./webMercator.ts";
 
 export type LineGeometry = { points: Point[] };
 export const MITER_LIMIT = 2;
-type OffsetSegment = { from: Point; to: Point; center: Point; offset: number };
+// One station-to-station piece of a lane: its track shifted sideways, plus the station it starts at.
+type OffsetSegment = { points: Point[]; center: Point; startOffset: number; endOffset: number };
 
-function offsetSegment(segment: LanePathSegment, positions: ReadonlyMap<string, Point>, gap: number): OffsetSegment {
-  const from = positions.get(segment.fromStationId)!;
-  const to = positions.get(segment.toStationId)!;
-  const x = to.x - from.x;
-  const y = to.y - from.y;
-  const length = Math.hypot(x, y);
-  const normal = { x: -y / length, y: x / length };
-  const alignment = normal.x * segment.normal.x + normal.y * segment.normal.y;
+// The lane's side comes from the stretch normal, so every route keeps its side through bends
+// even when its path runs the segment backward.
+export function laneSideOffset(segment: LanePathSegment, track: Point[], gap: number): number {
+  const from = track[0];
+  const to = track[track.length - 1];
+  const chordNormal = { x: -(to.y - from.y), y: to.x - from.x };
+  const alignment = chordNormal.x * segment.normal.x + chordNormal.y * segment.normal.y;
   let offset = segment.laneIndex * gap;
   if (alignment < 0) {
     offset = -offset;
   }
-  return {
-    from: { x: from.x + normal.x * offset, y: from.y + normal.y * offset },
-    to: { x: to.x + normal.x * offset, y: to.y + normal.y * offset },
-    center: from,
-    offset,
-  };
+  return offset;
+}
+
+function offsetSegment(
+  segment: LanePathSegment,
+  routeId: string,
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  gap: number,
+  bundles: readonly TrackBundle[],
+): OffsetSegment {
+  const bundled = bundledSegment(segment.fromStationId, segment.toStationId, routeId, positions, curves, gap, bundles);
+  if (bundled !== null) {
+    return {
+      points: bundled.points,
+      center: positions.get(segment.fromStationId)!,
+      startOffset: bundled.startOffset,
+      endOffset: bundled.endOffset,
+    };
+  }
+  const track = trackPoints(segment.fromStationId, segment.toStationId, curves, positions)!;
+  const offset = laneSideOffset(segment, track, gap);
+  return { points: offsetPolyline(track, offset), center: track[0], startOffset: offset, endOffset: offset };
 }
 
 function cross(first: Point, second: Point): number {
   return first.x * second.y - first.y * second.x;
 }
 
+// Where the last edge of one lane piece meets the first edge of the next, capped near the station.
 function joinPoint(before: OffsetSegment, after: OffsetSegment): Point {
-  const firstDirection = { x: before.to.x - before.from.x, y: before.to.y - before.from.y };
-  const secondDirection = { x: after.to.x - after.from.x, y: after.to.y - after.from.y };
+  const beforeFrom = before.points[before.points.length - 2];
+  const beforeTo = before.points[before.points.length - 1];
+  const afterFrom = after.points[0];
+  const afterTo = after.points[1];
+  const firstDirection = { x: beforeTo.x - beforeFrom.x, y: beforeTo.y - beforeFrom.y };
+  const secondDirection = { x: afterTo.x - afterFrom.x, y: afterTo.y - afterFrom.y };
   const denominator = cross(firstDirection, secondDirection);
   if (Math.abs(denominator) < 0.000001) {
-    return before.to;
+    return beforeTo;
   }
-  const between = { x: after.from.x - before.from.x, y: after.from.y - before.from.y };
+  const between = { x: afterFrom.x - beforeFrom.x, y: afterFrom.y - beforeFrom.y };
   const amount = cross(between, secondDirection) / denominator;
   const intersection = {
-    x: before.from.x + firstDirection.x * amount,
-    y: before.from.y + firstDirection.y * amount,
+    x: beforeFrom.x + firstDirection.x * amount,
+    y: beforeFrom.y + firstDirection.y * amount,
   };
   const x = intersection.x - after.center.x;
   const y = intersection.y - after.center.y;
   const distance = Math.hypot(x, y);
-  const limit = Math.abs(after.offset) * MITER_LIMIT;
+  const limit = Math.abs(after.startOffset) * MITER_LIMIT;
   if (distance > limit && distance > 0) {
     return { x: after.center.x + x * limit / distance, y: after.center.y + y * limit / distance };
   }
   return intersection;
 }
 
-function buildRun(segments: LanePathSegment[], positions: ReadonlyMap<string, Point>, gap: number): LineGeometry {
+function pushInnerPoints(points: Point[], segment: OffsetSegment): void {
+  for (let index = 1; index < segment.points.length - 1; index += 1) {
+    points.push(segment.points[index]);
+  }
+}
+
+function buildRun(
+  segments: LanePathSegment[],
+  routeId: string,
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  gap: number,
+  bundles: readonly TrackBundle[],
+): LineGeometry {
   const points: Point[] = [];
   let previous: OffsetSegment | null = null;
   for (const segment of segments) {
-    const current = offsetSegment(segment, positions, gap);
+    const current = offsetSegment(segment, routeId, positions, curves, gap, bundles);
     if (previous === null) {
-      points.push(current.from);
-    } else if (Math.abs(previous.offset - current.offset) < 0.000001) {
-      points.push(joinPoint(previous, current));
+      points.push(current.points[0]);
+    } else if (Math.abs(previous.endOffset - current.startOffset) < 0.000001) {
+      if (Math.abs(current.startOffset) < 0.000001) {
+        points.push(current.center);
+      } else {
+        points.push(joinPoint(previous, current));
+      }
     } else {
-      points.push(previous.to, current.center, current.from);
+      points.push(previous.points[previous.points.length - 1], current.center, current.points[0]);
     }
+    pushInnerPoints(points, current);
     previous = current;
   }
   if (previous !== null) {
-    points.push(previous.to);
+    points.push(previous.points[previous.points.length - 1]);
   }
   return { points };
 }
@@ -76,8 +120,10 @@ function buildRun(segments: LanePathSegment[], positions: ReadonlyMap<string, Po
 export function buildLaneGeometry(
   route: RouteLanes,
   positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
   gap: number,
   includedSegments?: ReadonlySet<string>,
+  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
 ): LineGeometry[] {
   const geometries: LineGeometry[] = [];
   for (const path of route.paths) {
@@ -86,7 +132,7 @@ export function buildLaneGeometry(
       const key = trackKey(segment.fromStationId, segment.toStationId);
       if (includedSegments !== undefined && !includedSegments.has(key)) {
         if (run.length > 0) {
-          geometries.push(buildRun(run, positions, gap));
+          geometries.push(buildRun(run, route.routeId, positions, curves, gap, bundles));
           run = [];
         }
       } else {
@@ -94,7 +140,7 @@ export function buildLaneGeometry(
       }
     }
     if (run.length > 0) {
-      geometries.push(buildRun(run, positions, gap));
+      geometries.push(buildRun(run, route.routeId, positions, curves, gap, bundles));
     }
   }
   return geometries;
@@ -116,23 +162,25 @@ export function geometryPath(geometries: LineGeometry[]): string {
   return commands.join(" ");
 }
 
-function distanceToSegment(point: Point, from: Point, to: Point): number {
-  const x = to.x - from.x;
-  const y = to.y - from.y;
-  const lengthSquared = x * x + y * y;
-  let amount = 0;
-  if (lengthSquared > 0) {
-    amount = Math.max(0, Math.min(1, ((point.x - from.x) * x + (point.y - from.y) * y) / lengthSquared));
-  }
-  return Math.hypot(point.x - from.x - amount * x, point.y - from.y - amount * y);
-}
+export type RouteCandidate = {
+  route: RouteLanes;
+  routeSegments: ReadonlyMap<string, Set<string>>;
+};
 
-export function nearestRouteId(route: RouteLanes, routeSegments: ReadonlyMap<string, Set<string>>, positions: ReadonlyMap<string, Point>, point: Point): string | null {
+function closestSegmentInRoute(
+  route: RouteLanes,
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  point: Point,
+  gap: number,
+  bundles: readonly TrackBundle[],
+): { segment: LanePathSegment; distance: number } | null {
   let closest: LanePathSegment | null = null;
   let shortestDistance = Infinity;
   for (const path of route.paths) {
     for (const segment of path) {
-      const distance = distanceToSegment(point, positions.get(segment.fromStationId)!, positions.get(segment.toStationId)!);
+      const drawn = offsetSegment(segment, route.routeId, positions, curves, gap, bundles);
+      const distance = distanceToPolyline(point, drawn.points);
       if (distance < shortestDistance) {
         shortestDistance = distance;
         closest = segment;
@@ -142,11 +190,57 @@ export function nearestRouteId(route: RouteLanes, routeSegments: ReadonlyMap<str
   if (closest === null) {
     return null;
   }
-  const key = trackKey(closest.fromStationId, closest.toStationId);
+  return { segment: closest, distance: shortestDistance };
+}
+
+function routeIdForSegment(segment: LanePathSegment, routeSegments: ReadonlyMap<string, Set<string>>): string | null {
+  const key = trackKey(segment.fromStationId, segment.toStationId);
   for (const [routeId, segments] of routeSegments) {
     if (segments.has(key)) {
       return routeId;
     }
   }
   return null;
+}
+
+export function nearestRouteId(
+  route: RouteLanes,
+  routeSegments: ReadonlyMap<string, Set<string>>,
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  point: Point,
+  gap = 0,
+  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
+): string | null {
+  const closest = closestSegmentInRoute(route, positions, curves, point, gap, bundles);
+  if (closest === null) {
+    return null;
+  }
+  return routeIdForSegment(closest.segment, routeSegments);
+}
+
+// Wide invisible hit strokes overlap on neighboring lanes, so check every family to pick
+// the line actually closest to the pointer instead of whichever stroke sits last in the SVG.
+export function nearestRouteAcrossFamilies(
+  candidates: readonly RouteCandidate[],
+  positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
+  point: Point,
+  gap = 0,
+  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
+): string | null {
+  let bestRouteId: string | null = null;
+  let shortestDistance = Infinity;
+  for (const candidate of candidates) {
+    const closest = closestSegmentInRoute(candidate.route, positions, curves, point, gap, bundles);
+    if (closest === null || closest.distance >= shortestDistance) {
+      continue;
+    }
+    const routeId = routeIdForSegment(closest.segment, candidate.routeSegments);
+    if (routeId !== null) {
+      shortestDistance = closest.distance;
+      bestRouteId = routeId;
+    }
+  }
+  return bestRouteId;
 }

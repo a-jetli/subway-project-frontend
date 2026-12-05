@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ColorFamily } from "../map/families.ts";
 import type { RouteLanes } from "../map/lanes.ts";
+import type { TrackBundle } from "../map/trackBundles.ts";
 import { advanceMarker, easedEstimate, headingAtStation, laneLookup, pointOnLane, spotPastStation } from "./trainPlacement.ts";
 import type { Train } from "../api/types.ts";
 import type { PositionEstimate } from "./positionEstimate.ts";
@@ -37,8 +38,8 @@ test("every route of a family finds the family's lanes", () => {
 test("a moving train sits in its lane at its progress, either direction of travel", () => {
   const north: PositionEstimate = { kind: "between", fromStationId: "A", toStationId: "B", progress: 0.25 };
   const south: PositionEstimate = { kind: "between", fromStationId: "B", toStationId: "A", progress: 0.75 };
-  const northSpot = pointOnLane(north, "4", lookup, positions, 3);
-  const southSpot = pointOnLane(south, "4", lookup, positions, 3);
+  const northSpot = pointOnLane(north, "4", lookup, positions, new Map(), 3);
+  const southSpot = pointOnLane(south, "4", lookup, positions, new Map(), 3);
   assert.deepEqual(northSpot?.point, { x: 25, y: 3 });
   assert.deepEqual(southSpot?.point, { x: 25, y: 3 });
   assert.deepEqual(northSpot?.direction, { x: 1, y: 0 });
@@ -47,14 +48,14 @@ test("a moving train sits in its lane at its progress, either direction of trave
 
 test("a stopped train sits on its station, and an unknown station gives no spot", () => {
   const stopped: PositionEstimate = { kind: "stopped", stationId: "B", progress: 0 };
-  assert.deepEqual(pointOnLane(stopped, "4", lookup, positions, 3), { point: { x: 100, y: 0 }, direction: null });
+  assert.deepEqual(pointOnLane(stopped, "4", lookup, positions, new Map(), 3), { point: { x: 100, y: 0 }, direction: null });
   const missing: PositionEstimate = { kind: "unknown", stationId: "H17" };
-  assert.equal(pointOnLane(missing, "4", lookup, positions, 3), null);
+  assert.equal(pointOnLane(missing, "4", lookup, positions, new Map(), 3), null);
 });
 
 test("a stretch with no drawn segment rides the straight line between its stops", () => {
   const express: PositionEstimate = { kind: "between", fromStationId: "A", toStationId: "C", progress: 0.5 };
-  assert.deepEqual(pointOnLane(express, "4", lookup, positions, 3)?.point, { x: 100, y: 0 });
+  assert.deepEqual(pointOnLane(express, "4", lookup, positions, new Map(), 3)?.point, { x: 100, y: 0 });
 });
 
 test("the marker eases forward, never back, and starts fresh on a new piece of track", () => {
@@ -97,4 +98,29 @@ test("a stopped train faces its next stop, or else away from its previous one", 
 test("a stopped train sits just past its station so the station stays visible", () => {
   assert.deepEqual(spotPastStation({ x: 100, y: 0 }, { x: 1, y: 0 }, 12).point, { x: 112, y: 0 });
   assert.deepEqual(spotPastStation({ x: 100, y: 0 }, null, 12).point, { x: 100, y: 0 });
+});
+
+test("a moving train follows the track's curve by distance", () => {
+  const curves = new Map([["A:B", { fromStationId: "A", points: [{ x: 0, y: 0 }, { x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 0 }] }]]);
+  const halfway: PositionEstimate = { kind: "between", fromStationId: "A", toStationId: "B", progress: 0.5 };
+  const spot = pointOnLane(halfway, "4", lookup, positions, curves, 0);
+  assert.deepEqual(spot, { point: { x: 50, y: 50 }, direction: { x: 1, y: 0 } });
+});
+
+test("a moving train rides the bundled lane path in either direction", () => {
+  const bundles: TrackBundle[] = [{
+    name: "Test bundle",
+    guide: ["A", "B"],
+    lanes: [{ stationIds: ["A", "B"], route: "4", lane: -0.5 }],
+  }];
+  const forward: PositionEstimate = { kind: "between", fromStationId: "A", toStationId: "B", progress: 0.5 };
+  const backward: PositionEstimate = { kind: "between", fromStationId: "B", toStationId: "A", progress: 0.5 };
+  assert.deepEqual(pointOnLane(forward, "4", lookup, positions, new Map(), 10, bundles), {
+    point: { x: 50, y: -5 },
+    direction: { x: 1, y: 0 },
+  });
+  assert.deepEqual(pointOnLane(backward, "5", lookup, positions, new Map(), 10, bundles), {
+    point: { x: 50, y: -5 },
+    direction: { x: -1, y: 0 },
+  });
 });

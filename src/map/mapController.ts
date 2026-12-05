@@ -23,7 +23,9 @@ import type { Bounds, Coordinates, Point, View } from "./webMercator.ts";
 
 type ControllerOptions = {
   svg: SVGSVGElement;
-  group: SVGGElement;
+  // Every group that moves with the camera: the tiles and the overlay sit in separate groups so the
+  // tile filter can wrap its group from outside the camera scale (design.md, Base map rendering).
+  cameraGroups: SVGGElement[];
   onView: (view: View) => void;
   // Called when the camera crosses a quarter-zoom step, the only time map sizes and lane paths are redrawn.
   onZoomStep: (step: number) => void;
@@ -41,7 +43,7 @@ export type MapController = {
 };
 
 export function createMapController(options: ControllerOptions): MapController {
-  const { svg, group, onView, onZoomStep, onClear } = options;
+  const { svg, cameraGroups, onView, onZoomStep, onClear } = options;
   const origin = MAP_ORIGIN;
   let drawnStep: number | null = null;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -129,7 +131,10 @@ export function createMapController(options: ControllerOptions): MapController {
   function drawCamera() {
     const x = size.width / 2 - (camera.center.x - origin.x) * camera.zoom;
     const y = size.height / 2 - (camera.center.y - origin.y) * camera.zoom;
-    group.setAttribute("transform", `translate(${x} ${y}) scale(${camera.zoom})`);
+    const transform = `translate(${x} ${y}) scale(${camera.zoom})`;
+    for (const group of cameraGroups) {
+      group.setAttribute("transform", transform);
+    }
     const step = zoomStep(camera.zoom);
     if (step !== drawnStep) {
       drawnStep = step;

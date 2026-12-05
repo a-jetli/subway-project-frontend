@@ -14,7 +14,7 @@ function station(complexId: string, familyCount: number, x = 0): MapStation {
   } else if (familyCount >= 2) {
     sizeClass = 1;
   }
-  return { stationId: complexId, complexId, familyCount, majorJunction, sizeClass, mainStation: true, name: "Station", point: { x, y: 0 }, routeIds: ["A"], complexRouteIds: ["A"] };
+  return { stationId: complexId, complexId, groupId: complexId, familyCount, majorJunction, sizeClass, mainStation: true, name: "Station", point: { x, y: 0 }, routeIds: ["A"], complexRouteIds: ["A"] };
 }
 
 const CITY = 0.025;
@@ -36,7 +36,7 @@ test("focus hides every other line's names even at street zoom", () => {
 
 test("another platform of a focused line's complex is not treated as a stop of that line", () => {
   const complex: Complex = {
-    complexId: "ts", name: "Times Sq", latitude: 40.75, longitude: -73.99, routeIds: ["A", "7"],
+    complexId: "ts", groupId: "ts", name: "Times Sq", latitude: 40.75, longitude: -73.99, routeIds: ["A", "7"],
     stations: [
       { stationId: "a27", name: "42 St", latitude: 40.757, longitude: -73.99, routeIds: ["A"], northLabel: null, southLabel: null },
       { stationId: "725", name: "Times Sq", latitude: 40.755, longitude: -73.987, routeIds: ["7"], northLabel: null, southLabel: null },
@@ -75,7 +75,7 @@ test("a focused line shows all its stops at any zoom", () => {
 
 test("every visible dot sits at its own station position, never a complex center", () => {
   const complex: Complex = {
-    complexId: "c", name: "Two Stations", latitude: 40.75, longitude: -73.99, routeIds: ["A", "L"],
+    complexId: "c", groupId: "c", name: "Two Stations", latitude: 40.75, longitude: -73.99, routeIds: ["A", "L"],
     stations: [
       { stationId: "s1", name: "One", latitude: 40.74, longitude: -74.0, routeIds: ["A"], northLabel: null, southLabel: null },
       { stationId: "s2", name: "Two", latitude: 40.76, longitude: -73.98, routeIds: ["L"], northLabel: null, southLabel: null },
@@ -98,7 +98,7 @@ test("hit testing finds the nearest visible dot inside its screen tolerance", ()
 
 test("express variants count as their parent when sizing a station", () => {
   const complex: Complex = {
-    complexId: "one", name: "One", latitude: 40.7, longitude: -74, routeIds: ["6", "6X"],
+    complexId: "one", groupId: "one", name: "One", latitude: 40.7, longitude: -74, routeIds: ["6", "6X"],
     stations: [{ stationId: "one", name: "One", latitude: 40.7, longitude: -74, routeIds: ["6", "6X"], northLabel: null, southLabel: null }],
   };
   assert.equal(mapStations([complex], new Set())[0].sizeClass, 0);
@@ -109,7 +109,7 @@ test("express variants count as their parent when sizing a station", () => {
 test("shared trunks are not junctions until the families split", () => {
   const complexes: Complex[] = [];
   for (const id of ["a", "b", "c", "d"]) {
-    complexes.push({ complexId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], stations: [{ stationId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], northLabel: null, southLabel: null }] });
+    complexes.push({ complexId: id, groupId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], stations: [{ stationId: id, name: id, latitude: 40, longitude: -74, routeIds: ["A", "B", "Q"], northLabel: null, southLabel: null }] });
   }
   const junctions = junctionComplexIds([
     { routeId: "A", paths: [["a", "b", "c"]] },

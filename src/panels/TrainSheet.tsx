@@ -41,6 +41,7 @@ function TrainDetails({ train, nowMs, isStale }: NextStopProps) {
     reportLabel = "Timetable position";
     reportTime = `Planned for ${formatClockTime(new Date(train.positionTime))}`;
   }
+  const placement = placementText(train, nowMs);
   return <>
     <section className="train-sheet__section">
       <h3 className="train-sheet__label">{reportLabel}</h3>
@@ -51,10 +52,12 @@ function TrainDetails({ train, nowMs, isStale }: NextStopProps) {
       <h3 className="train-sheet__label">Next stop</h3>
       <NextStop train={train} nowMs={nowMs} isStale={isStale} />
     </section>
-    <section className="train-sheet__section">
-      <h3 className="train-sheet__label">On the map</h3>
-      <p className="train-sheet__muted">{placementText(train, nowMs)}</p>
-    </section>
+    {placement !== null && (
+      <section className="train-sheet__section">
+        <h3 className="train-sheet__label">On the map</h3>
+        <p className="train-sheet__muted">{placement}</p>
+      </section>
+    )}
   </>;
 }
 

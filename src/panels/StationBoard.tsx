@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiHttpError, fetchArrivals } from "../api/client.ts";
-import type { Arrival, Arrivals, Complex } from "../api/types.ts";
+import type { Arrival, Arrivals, Complex, Line } from "../api/types.ts";
+import type { StationGroup } from "../stationGroups.ts";
 import { POLL_INTERVAL_MS, formatClockTime, formatMinutesAway, minutesUntil } from "../time.ts";
 import { LineMark } from "./LineMark.tsx";
 import { groupArrivals } from "./arrivalGroups.ts";
@@ -8,8 +9,12 @@ import type { ShownTimeSources } from "./arrivalGroups.ts";
 import "./StationBoard.css";
 
 type StationBoardProps = {
-  complexId: string;
-  station: Complex | null;
+  groupId: string;
+  group: StationGroup | null;
+  stationsLoaded: boolean;
+  stationsError: boolean;
+  lines: Line[];
+  stationNames: Map<string, string>;
   isStale: boolean;
   nowMs: number;
   onClose: () => void;
@@ -17,12 +22,19 @@ type StationBoardProps = {
 
 type ArrivalTimeSlotProps = {
   arrival: Arrival;
+  earlyEndName: string | null;
   isPrimary: boolean;
   isStale: boolean;
   nowMs: number;
 };
 
-function ArrivalTimeSlot({ arrival, isPrimary, isStale, nowMs }: ArrivalTimeSlotProps) {
+function ArrivalTimeSlot({
+  arrival,
+  earlyEndName,
+  isPrimary,
+  isStale,
+  nowMs,
+}: ArrivalTimeSlotProps) {
   const minutes = minutesUntil(arrival.time, nowMs);
   const minutesText = formatMinutesAway(minutes);
   const clockText = formatClockTime(new Date(arrival.time));
@@ -53,6 +65,9 @@ function ArrivalTimeSlot({ arrival, isPrimary, isStale, nowMs }: ArrivalTimeSlot
       <span className={minutesClass}>{minutesText}</span>
       <span className="station-board__clock">{clockText}</span>
       {sourceTag !== null && <span className="station-board__tag">{sourceTag}</span>}
+      {earlyEndName !== null && (
+        <span className="station-board__early">ends {earlyEndName}</span>
+      )}
     </div>
   );
 }
@@ -103,9 +118,9 @@ function ArrivalKey({ shownSources, isStale }: ArrivalKeyProps) {
   );
 }
 
-function stationRouteIds(station: Complex | null, arrivals: Arrivals | null): string[] {
-  if (station !== null && station.routeIds.length > 0) {
-    return station.routeIds;
+function complexRouteIds(complex: Complex, arrivals: Arrivals | null): string[] {
+  if (complex.routeIds.length > 0) {
+    return complex.routeIds;
   }
   if (arrivals === null) {
     return [];
@@ -121,13 +136,48 @@ function stationRouteIds(station: Complex | null, arrivals: Arrivals | null): st
   return ordered;
 }
 
-export function StationBoard({
-  complexId,
-  station,
+function combineShownSources(
+  complexes: Complex[],
+  sourcesByComplex: Map<string, ShownTimeSources>,
+): ShownTimeSources {
+  const combined: ShownTimeSources = { live: false, scheduled: false, unassigned: false };
+  for (const complex of complexes) {
+    const sources = sourcesByComplex.get(complex.complexId);
+    if (sources === undefined) {
+      continue;
+    }
+    if (sources.live) {
+      combined.live = true;
+    }
+    if (sources.scheduled) {
+      combined.scheduled = true;
+    }
+    if (sources.unassigned) {
+      combined.unassigned = true;
+    }
+  }
+  return combined;
+}
+
+type ComplexArrivalsSectionProps = {
+  complex: Complex;
+  showLineHeader: boolean;
+  lines: Line[];
+  stationNames: Map<string, string>;
+  isStale: boolean;
+  nowMs: number;
+  onShownSourcesChange: (complexId: string, shownSources: ShownTimeSources) => void;
+};
+
+function ComplexArrivalsSection({
+  complex,
+  showLineHeader,
+  lines,
+  stationNames,
   isStale,
   nowMs,
-  onClose,
-}: StationBoardProps) {
+  onShownSourcesChange,
+}: ComplexArrivalsSectionProps) {
   const [arrivals, setArrivals] = useState<Arrivals | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +191,7 @@ export function StationBoard({
 
     async function loadArrivals() {
       try {
-        const result = await fetchArrivals(complexId);
+        const result = await fetchArrivals(complex.complexId);
         if (cancelled) {
           return;
         }
@@ -168,22 +218,187 @@ export function StationBoard({
       cancelled = true;
       window.clearInterval(timerId);
     };
-  }, [complexId, retryToken]);
+  }, [complex.complexId, retryToken]);
 
-  let title = `Station ${complexId}`;
-  if (arrivals !== null) {
-    title = arrivals.name;
-  } else if (station !== null) {
-    title = station.name;
-  }
-
-  const routeIds = stationRouteIds(station, arrivals);
   let grouped = {
     groups: [] as ReturnType<typeof groupArrivals>["groups"],
     shownSources: { live: false, scheduled: false, unassigned: false },
   };
   if (arrivals !== null) {
-    grouped = groupArrivals(arrivals.arrivals, nowMs);
+    grouped = groupArrivals(arrivals.arrivals, nowMs, lines, stationNames);
+  }
+
+  const { live, scheduled, unassigned } = grouped.shownSources;
+  useEffect(() => {
+    onShownSourcesChange(complex.complexId, { live, scheduled, unassigned });
+  }, [complex.complexId, live, scheduled, unassigned, onShownSourcesChange]);
+
+  const content = (
+    <>
+      {loading && arrivals === null && (
+        <p className="station-board__message">Loading arrival times...</p>
+      )}
+
+      {error !== null && arrivals === null && (
+        <div className="station-board__error" role="alert">
+          <p className="station-board__message">{error}</p>
+          <button
+            type="button"
+            className="station-board__retry"
+            onClick={() => setRetryToken((count) => count + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {error !== null && arrivals !== null && (
+        <p className="station-board__refresh-warning" role="status">
+          Could not refresh arrival times. Showing the last update.
+        </p>
+      )}
+
+      {!loading && error === null && grouped.groups.length === 0 && (
+        <p className="station-board__message">No trains due in the next hour.</p>
+      )}
+
+      {grouped.groups.length > 0 && (
+        <ul className="station-board__groups">
+          {grouped.groups.map((group) => (
+            <li key={group.key} className="station-board__group">
+              <div className="station-board__group-left">
+                <LineMark routeId={group.routeId} size="large" />
+                <div className="station-board__label">
+                  <span className="station-board__sign">{group.platformSign}</span>
+                  {group.showBranchEnd && group.branchEndName !== null && (
+                    <span className="station-board__branch">to {group.branchEndName}</span>
+                  )}
+                </div>
+              </div>
+              <div className="station-board__times">
+                {group.arrivals.map((item, index) => (
+                  <ArrivalTimeSlot
+                    key={`${item.arrival.tripId}-${item.arrival.time}`}
+                    arrival={item.arrival}
+                    earlyEndName={item.earlyEndName}
+                    isPrimary={index === 0}
+                    isStale={isStale}
+                    nowMs={nowMs}
+                  />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+
+  if (!showLineHeader) {
+    return content;
+  }
+
+  const routeIds = complexRouteIds(complex, arrivals);
+  return (
+    <section className="station-board__section">
+      {routeIds.length > 0 && (
+        <h3 className="station-board__section-header">
+          {routeIds.map((routeId) => (
+            <LineMark key={routeId} routeId={routeId} size="small" />
+          ))}
+        </h3>
+      )}
+      {content}
+    </section>
+  );
+}
+
+export function StationBoard({
+  groupId,
+  group,
+  stationsLoaded,
+  stationsError,
+  lines,
+  stationNames,
+  isStale,
+  nowMs,
+  onClose,
+}: StationBoardProps) {
+  const [sourcesByComplex, setSourcesByComplex] = useState<Map<string, ShownTimeSources>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    setSourcesByComplex(new Map());
+  }, [groupId]);
+
+  const handleShownSourcesChange = useCallback(
+    (complexId: string, nextSources: ShownTimeSources) => {
+      setSourcesByComplex((current) => {
+        const previous = current.get(complexId);
+        const unchanged =
+          previous !== undefined &&
+          previous.live === nextSources.live &&
+          previous.scheduled === nextSources.scheduled &&
+          previous.unassigned === nextSources.unassigned;
+        if (unchanged) {
+          return current;
+        }
+        const updated = new Map(current);
+        updated.set(complexId, nextSources);
+        return updated;
+      });
+    },
+    [],
+  );
+
+  let title = `Station ${groupId}`;
+  let complexes: Complex[] = [];
+  if (group !== null) {
+    title = group.name;
+    complexes = group.complexes;
+  }
+
+  const isGrouped = complexes.length > 1;
+  let headerRouteIds: string[] = [];
+  if (!isGrouped && complexes.length === 1) {
+    headerRouteIds = complexes[0].routeIds;
+  }
+
+  const combinedSources = combineShownSources(complexes, sourcesByComplex);
+
+  let body = null;
+  if (group !== null) {
+    body = complexes.map((complex) => (
+      <ComplexArrivalsSection
+        key={complex.complexId}
+        complex={complex}
+        showLineHeader={isGrouped}
+        lines={lines}
+        stationNames={stationNames}
+        isStale={isStale}
+        nowMs={nowMs}
+        onShownSourcesChange={handleShownSourcesChange}
+      />
+    ));
+  } else if (!stationsLoaded) {
+    body = <p className="station-board__message">Loading arrival times...</p>;
+  } else if (stationsError) {
+    body = (
+      <div className="station-board__error" role="alert">
+        <p className="station-board__message">
+          Could not load arrival times. Check that the subway server is running and reload.
+        </p>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="station-board__error" role="alert">
+        <p className="station-board__message">
+          Station not found. Check the station ID in the address or pick another station.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -191,9 +406,9 @@ export function StationBoard({
       <div className="station-board__header">
         <div className="station-board__heading">
           <h2 className="station-board__title">{title}</h2>
-          {routeIds.length > 0 && (
+          {headerRouteIds.length > 0 && (
             <div className="station-board__routes">
-              {routeIds.map((routeId) => (
+              {headerRouteIds.map((routeId) => (
                 <LineMark key={routeId} routeId={routeId} size="small" />
               ))}
             </div>
@@ -209,60 +424,9 @@ export function StationBoard({
         </button>
       </div>
 
-      <div className="station-board__body">
-        {loading && arrivals === null && (
-          <p className="station-board__message">Loading arrival times...</p>
-        )}
+      <div className="station-board__body">{body}</div>
 
-        {error !== null && arrivals === null && (
-          <div className="station-board__error" role="alert">
-            <p className="station-board__message">{error}</p>
-            <button
-              type="button"
-              className="station-board__retry"
-              onClick={() => setRetryToken((count) => count + 1)}
-            >
-              Try again
-            </button>
-          </div>
-        )}
-
-        {error !== null && arrivals !== null && (
-          <p className="station-board__refresh-warning" role="status">
-            Could not refresh arrival times. Showing the last update.
-          </p>
-        )}
-
-        {!loading && error === null && grouped.groups.length === 0 && (
-          <p className="station-board__message">No trains due in the next hour.</p>
-        )}
-
-        {grouped.groups.length > 0 && (
-          <ul className="station-board__groups">
-            {grouped.groups.map((group) => (
-              <li key={group.key} className="station-board__group">
-                <div className="station-board__group-left">
-                  <LineMark routeId={group.routeId} size="large" />
-                  <span className="station-board__sign">{group.platformSign}</span>
-                </div>
-                <div className="station-board__times">
-                  {group.arrivals.map((arrival, index) => (
-                    <ArrivalTimeSlot
-                      key={`${arrival.tripId}-${arrival.time}`}
-                      arrival={arrival}
-                      isPrimary={index === 0}
-                      isStale={isStale}
-                      nowMs={nowMs}
-                    />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <ArrivalKey shownSources={grouped.shownSources} isStale={isStale} />
+      <ArrivalKey shownSources={combinedSources} isStale={isStale} />
     </aside>
   );
 }

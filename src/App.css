@@ -29,7 +29,7 @@
   position: absolute;
   top: var(--panel-inset);
   right: var(--panel-inset);
-  bottom: var(--panel-inset);
+  bottom: calc(var(--panel-inset) + var(--credit-height, 28px) + var(--panel-gap));
   width: var(--right-sheet-width);
   display: flex;
   flex-direction: column;
@@ -72,7 +72,7 @@
     top: auto;
     left: 10px;
     right: 10px;
-    bottom: calc(var(--phone-credit-height, 26px) + 14px);
+    bottom: calc(var(--credit-height, 26px) + 14px);
     width: auto;
     height: auto;
     max-height: 48vh;

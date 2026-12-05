@@ -11,9 +11,9 @@ type StationButtonsProps = {
   // The map's current zoom-step scale, or null before the map has drawn.
   scale: number | null;
   focusedRouteId: string | null;
-  selectedComplexId: string | null;
+  selectedGroupId: string | null;
   insets: Insets;
-  onSelectComplex: (complexId: string) => void;
+  onSelectGroup: (groupId: string) => void;
 };
 
 function stationButtonLabel(station: MapStation): string {
@@ -36,9 +36,9 @@ export const StationButtons = memo(function StationButtons({
   stations,
   scale,
   focusedRouteId,
-  selectedComplexId,
+  selectedGroupId,
   insets,
-  onSelectComplex,
+  onSelectGroup,
 }: StationButtonsProps) {
   const shown = useMemo(() => {
     if (scale === null) {
@@ -60,7 +60,7 @@ export const StationButtons = memo(function StationButtons({
     <nav className="station-buttons" aria-label="Stations on the map" style={focusStyle}>
       {shown.map((station) => {
         let current: "true" | undefined;
-        if (station.complexId === selectedComplexId) {
+        if (station.groupId === selectedGroupId) {
           current = "true";
         }
         return (
@@ -69,7 +69,7 @@ export const StationButtons = memo(function StationButtons({
             type="button"
             className="station-buttons__item"
             aria-current={current}
-            onClick={() => onSelectComplex(station.complexId)}
+            onClick={() => onSelectGroup(station.groupId)}
           >
             {stationButtonLabel(station)}
           </button>

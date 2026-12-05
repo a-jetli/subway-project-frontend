@@ -4,10 +4,12 @@ import {
   ApiDataError,
   parseArrivals,
   parseLines,
+  parsePlaces,
   parseRoutes,
   parseStations,
   parseStatus,
   parseTrains,
+  parseTrips,
 } from "./validate.ts";
 
 // Each fixture below is one real record copied from a saved backend response,
@@ -15,6 +17,7 @@ import {
 
 const sampleComplex = {
   complexId: "119",
+  groupId: "119",
   name: "1 Av",
   latitude: 40.730953,
   longitude: -73.981628,
@@ -92,6 +95,7 @@ const sampleArrivals = {
       direction: "SOUTH",
       directionLabel: "Downtown",
       headsign: "South Ferry",
+      lastStationId: "142",
       platformId: "127S",
       time: "2026-12-04T07:05:02Z",
       source: "LIVE",
@@ -144,6 +148,18 @@ test("parseStations rejects a missing required field with its path", () => {
     (error: unknown) => {
       assert.ok(error instanceof ApiDataError);
       assert.equal(error.message, "/api/stations[0].stations[0].name: expected a string");
+      return true;
+    },
+  );
+});
+
+test("parseStations rejects a missing groupId with its path", () => {
+  const badComplex = { ...sampleComplex, groupId: undefined };
+  assert.throws(
+    () => parseStations([badComplex]),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(error.message, "/api/stations[0].groupId: expected a string");
       return true;
     },
   );
@@ -275,15 +291,33 @@ test("parseStatus allows null feedTimestamp and ageSeconds", () => {
   assert.equal(result.feeds[0].ageSeconds, null);
 });
 
-test("parseArrivals allows null directionLabel and delaySeconds", () => {
+test("parseArrivals allows null directionLabel, lastStationId, and delaySeconds", () => {
   const arrivalWithNulls = {
     ...sampleArrivals.arrivals[0],
     directionLabel: null,
+    lastStationId: null,
     delaySeconds: null,
   };
   const result = parseArrivals({ ...sampleArrivals, arrivals: [arrivalWithNulls] });
   assert.equal(result.arrivals[0].directionLabel, null);
+  assert.equal(result.arrivals[0].lastStationId, null);
   assert.equal(result.arrivals[0].delaySeconds, null);
+});
+
+test("parseArrivals rejects a non-string lastStationId with its path", () => {
+  const badArrival = { ...sampleArrivals.arrivals[0], lastStationId: 142 };
+  const badArrivals = { ...sampleArrivals, arrivals: [badArrival] };
+  assert.throws(
+    () => parseArrivals(badArrivals, "/api/stations/611/arrivals"),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(
+        error.message,
+        "/api/stations/611/arrivals.arrivals[0].lastStationId: expected a string or null",
+      );
+      return true;
+    },
+  );
 });
 
 test("parseTrains rejects an unknown direction", () => {
@@ -324,6 +358,228 @@ test("parseArrivals rejects an unknown time source", () => {
         error.message,
         '/api/stations/611/arrivals.arrivals[0].source: expected "SCHEDULED", "LIVE", or "UNASSIGNED"',
       );
+      return true;
+    },
+  );
+});
+
+const samplePlaces = {
+  places: [
+    {
+      name: "Bryant Park",
+      label: "Bryant Park, Midtown, Manhattan, New York",
+      latitude: 40.753596,
+      longitude: -73.983233,
+    },
+  ],
+};
+
+const sampleTripPlan = {
+  askedFor: "2026-12-04T22:03:00Z",
+  closuresAvoided: ["59 St-Columbus Circle"],
+  journeys: [
+    {
+      departure: "2026-12-04T22:03:00Z",
+      arrival: "2026-12-04T22:18:00Z",
+      rides: 1,
+      longestWait: {
+        stationName: "Times Sq-42 St",
+        from: "2026-12-04T22:07:00Z",
+        until: "2026-12-04T22:10:00Z",
+      },
+      legs: [
+        {
+          type: "WALK",
+          routeId: null,
+          directionLabel: null,
+          headsign: null,
+          tripId: null,
+          from: {
+            stationId: null,
+            complexId: null,
+            name: null,
+            latitude: 40.753596,
+            longitude: -73.983233,
+          },
+          to: {
+            stationId: "127",
+            complexId: "611",
+            name: "Times Sq-42 St",
+            latitude: 40.75529,
+            longitude: -73.987495,
+          },
+          departure: "2026-12-04T22:03:00Z",
+          arrival: "2026-12-04T22:07:00Z",
+          stops: [],
+        },
+        {
+          type: "RIDE",
+          routeId: "1",
+          directionLabel: null,
+          headsign: "South Ferry",
+          tripId: "008550_1..S15R",
+          from: {
+            stationId: "127",
+            complexId: "611",
+            name: "Times Sq-42 St",
+            latitude: 40.75529,
+            longitude: -73.987495,
+          },
+          to: {
+            stationId: "132",
+            complexId: "601",
+            name: "14 St",
+            latitude: 40.737826,
+            longitude: -74.000201,
+          },
+          departure: "2026-12-04T22:10:00Z",
+          arrival: "2026-12-04T22:18:00Z",
+          stops: [
+            {
+              stationId: "128",
+              complexId: "318",
+              name: "34 St-Penn Station",
+              time: "2026-12-04T22:12:00Z",
+            },
+            {
+              stationId: "132",
+              complexId: "601",
+              name: "14 St",
+              time: "2026-12-04T22:18:00Z",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+test("parsePlaces accepts a places record", () => {
+  const result = parsePlaces(samplePlaces, "/api/places?q=Bryant+Park");
+  assert.deepEqual(result, samplePlaces);
+});
+
+test("parsePlaces accepts an empty places list", () => {
+  const emptyPlaces = { places: [] };
+  const result = parsePlaces(emptyPlaces);
+  assert.deepEqual(result, emptyPlaces);
+});
+
+test("parseTrips accepts a trip plan with walk and ride legs", () => {
+  const result = parseTrips(sampleTripPlan, "/api/trips?from=40.753596%2C-73.983233&to=601");
+  assert.deepEqual(result, sampleTripPlan);
+});
+
+test("parseTrips allows null longestWait and null wait stationName", () => {
+  const journeyWithoutWait = {
+    ...sampleTripPlan.journeys[0],
+    longestWait: null,
+  };
+  const journeyWaitingAtOwnPlace = {
+    ...sampleTripPlan.journeys[0],
+    longestWait: {
+      ...sampleTripPlan.journeys[0].longestWait,
+      stationName: null,
+    },
+  };
+  const plan = {
+    ...sampleTripPlan,
+    journeys: [journeyWithoutWait, journeyWaitingAtOwnPlace],
+  };
+  const result = parseTrips(plan);
+  assert.equal(result.journeys[0].longestWait, null);
+  assert.equal(result.journeys[1].longestWait?.stationName, null);
+});
+
+test("parsePlaces rejects a missing required field with its path", () => {
+  const badPlace = { ...samplePlaces.places[0], label: undefined };
+  const badPlaces = { places: [badPlace] };
+  assert.throws(
+    () => parsePlaces(badPlaces),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(error.message, "/api/places.places[0].label: expected a string");
+      return true;
+    },
+  );
+});
+
+test("parsePlaces rejects a wrong field type with its path", () => {
+  const badPlace = { ...samplePlaces.places[0], latitude: "40.753596" };
+  const badPlaces = { places: [badPlace] };
+  assert.throws(
+    () => parsePlaces(badPlaces),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(error.message, "/api/places.places[0].latitude: expected a number");
+      return true;
+    },
+  );
+});
+
+test("parseTrips rejects a missing required field with its path", () => {
+  const rideLeg = sampleTripPlan.journeys[0].legs[1];
+  const badStop = { ...rideLeg.stops[0], time: undefined };
+  const badRideLeg = { ...rideLeg, stops: [badStop, rideLeg.stops[1]] };
+  const badJourney = {
+    ...sampleTripPlan.journeys[0],
+    legs: [sampleTripPlan.journeys[0].legs[0], badRideLeg],
+  };
+  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
+  assert.throws(
+    () => parseTrips(badPlan),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(
+        error.message,
+        "/api/trips.journeys[0].legs[1].stops[0].time: expected a string",
+      );
+      return true;
+    },
+  );
+});
+
+test("parseTrips rejects a wrong field type with its path", () => {
+  const badJourney = { ...sampleTripPlan.journeys[0], rides: "1" };
+  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
+  assert.throws(
+    () => parseTrips(badPlan, "/api/trips?from=611&to=601"),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(
+        error.message,
+        "/api/trips?from=611&to=601.journeys[0].rides: expected a number",
+      );
+      return true;
+    },
+  );
+});
+
+test("parseTrips rejects an unknown leg type", () => {
+  const badLeg = { ...sampleTripPlan.journeys[0].legs[0], type: "BUS" };
+  const badJourney = {
+    ...sampleTripPlan.journeys[0],
+    legs: [badLeg, sampleTripPlan.journeys[0].legs[1]],
+  };
+  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
+  assert.throws(
+    () => parseTrips(badPlan),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(error.message, '/api/trips.journeys[0].legs[0].type: expected "WALK" or "RIDE"');
+      return true;
+    },
+  );
+});
+
+test("parseTrips rejects a missing longestWait", () => {
+  const badJourney = { ...sampleTripPlan.journeys[0], longestWait: undefined };
+  const badPlan = { ...sampleTripPlan, journeys: [badJourney] };
+  assert.throws(
+    () => parseTrips(badPlan),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiDataError);
+      assert.equal(error.message, "/api/trips.journeys[0].longestWait: expected an object");
       return true;
     },
   );

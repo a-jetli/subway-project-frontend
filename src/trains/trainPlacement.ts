@@ -1,6 +1,11 @@
 import type { ColorFamily } from "../map/families.ts";
 import { trackKey } from "../map/families.ts";
 import type { LanePathSegment, RouteLanes } from "../map/lanes.ts";
+import { laneSideOffset } from "../map/subwayGeometry.ts";
+import { TRACK_BUNDLES, bundledSegment } from "../map/trackBundles.ts";
+import type { TrackBundle } from "../map/trackBundles.ts";
+import { offsetPolyline, pointAlong, trackPoints } from "../map/trackCurves.ts";
+import type { TrackCurves } from "../map/trackCurves.ts";
 import type { Point } from "../map/webMercator.ts";
 import type { Train } from "../api/types.ts";
 import { stationIdForStop, stepMarker } from "./positionEstimate.ts";
@@ -37,25 +42,14 @@ export function laneLookup(familyLanes: FamilyLanes[]): LaneLookup {
   return lookup;
 }
 
-function laneOffset(routeId: string, fromId: string, toId: string, lookup: LaneLookup, gap: number): Point {
-  const segment = lookup.get(routeId)?.get(trackKey(fromId, toId));
-  // An express run drawn along its local stops has no segment of its own; the train
-  // then rides the straight line between its two stops, slightly off the drawn lane.
-  if (segment === undefined) {
-    return { x: 0, y: 0 };
-  }
-  return {
-    x: segment.normal.x * segment.laneIndex * gap,
-    y: segment.normal.y * segment.laneIndex * gap,
-  };
-}
-
 export function pointOnLane(
   estimate: PositionEstimate,
   routeId: string,
   lookup: LaneLookup,
   positions: ReadonlyMap<string, Point>,
+  curves: TrackCurves<Point>,
   gap: number,
+  bundles: readonly TrackBundle[] = TRACK_BUNDLES,
 ): TrainSpot | null {
   if (estimate.kind !== "between") {
     const station = positions.get(estimate.stationId);
@@ -64,25 +58,22 @@ export function pointOnLane(
     }
     return { point: station, direction: null };
   }
-  const from = positions.get(estimate.fromStationId);
-  const to = positions.get(estimate.toStationId);
-  if (from === undefined || to === undefined) {
+  const bundled = bundledSegment(estimate.fromStationId, estimate.toStationId, routeId, positions, curves, gap, bundles);
+  if (bundled !== null) {
+    return pointAlong(bundled.points, estimate.progress);
+  }
+  const track = trackPoints(estimate.fromStationId, estimate.toStationId, curves, positions);
+  if (track === null) {
     return null;
   }
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) {
-    return { point: from, direction: null };
+  const segment = lookup.get(routeId)?.get(trackKey(estimate.fromStationId, estimate.toStationId));
+  // An express run drawn along its local stops has no segment of its own; the train
+  // then rides the center of its own track between its two stops, slightly off the drawn lane.
+  let offset = 0;
+  if (segment !== undefined) {
+    offset = laneSideOffset(segment, track, gap);
   }
-  const offset = laneOffset(routeId, estimate.fromStationId, estimate.toStationId, lookup, gap);
-  return {
-    point: {
-      x: from.x + dx * estimate.progress + offset.x,
-      y: from.y + dy * estimate.progress + offset.y,
-    },
-    direction: { x: dx / length, y: dy / length },
-  };
+  return pointAlong(offsetPolyline(track, offset), estimate.progress);
 }
 
 function markerKey(estimate: PositionEstimate): string {
