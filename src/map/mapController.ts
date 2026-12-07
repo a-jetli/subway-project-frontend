@@ -284,6 +284,16 @@ export function createMapController(options: ControllerOptions): MapController {
     requestFrame();
   }
 
+  // A touch that starts on a line, dot, or train is captured by that element. Moving the capture to
+  // the map fires lostpointercapture on the element, which bubbles here; ending the pointer then
+  // dropped one finger from a pinch. Only the map's own lost capture ends a pointer.
+  function lostCapture(event: PointerEvent) {
+    if (event.target !== svg) {
+      return;
+    }
+    pointerUp(event);
+  }
+
   function click(event: MouseEvent) {
     if (svg.dataset.emptyTap === "true" && event.target === svg) {
       onClear();
@@ -363,7 +373,7 @@ export function createMapController(options: ControllerOptions): MapController {
   // On the window: a press that starts on the map can end over a panel.
   window.addEventListener("pointerup", pointerUp);
   window.addEventListener("pointercancel", pointerUp);
-  svg.addEventListener("lostpointercapture", pointerUp);
+  svg.addEventListener("lostpointercapture", lostCapture);
   svg.addEventListener("click", click);
   svg.addEventListener("wheel", wheel, { passive: false });
   svg.addEventListener("dblclick", doubleClick);
@@ -382,7 +392,7 @@ export function createMapController(options: ControllerOptions): MapController {
     svg.removeEventListener("pointermove", pointerMove);
     window.removeEventListener("pointerup", pointerUp);
     window.removeEventListener("pointercancel", pointerUp);
-    svg.removeEventListener("lostpointercapture", pointerUp);
+    svg.removeEventListener("lostpointercapture", lostCapture);
     svg.removeEventListener("click", click);
     svg.removeEventListener("wheel", wheel);
     svg.removeEventListener("dblclick", doubleClick);
