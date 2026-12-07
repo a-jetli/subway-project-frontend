@@ -59,6 +59,11 @@
   transition: none;
 }
 
+/* After a fling the line coasts to its stop, slowing down like it had momentum. */
+.stop-slider__map--flinging {
+  transition-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1);
+}
+
 .stop-slider__tracks path {
   fill: none;
   stroke-linecap: round;

@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent, RefObject } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject, TransitionEvent } from "react";
 import type { Train } from "../api/types.ts";
 import { lineColor } from "../lineColors.ts";
 import { classifyTrain, estimateProgress } from "../trains/positionEstimate.ts";
 import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
 import { LineMark, LineMarks } from "./LineMark.tsx";
+import { flingColumn, flingGlideMs } from "./sliderFling.ts";
 import { findStop, nearestOnRoute, nearestStop, routeThrough, sliderTrainSpot, stopInLane } from "./sliderLayout.ts";
 import type { SliderLayout, SliderStop, SliderTrainSpot } from "./sliderLayout.ts";
 import "./StopSlider.css";
@@ -37,6 +38,8 @@ const TRAIN_LENGTH = 16;
 const END_BAR_HALF = 16;
 // A press that moves less than this is a tap on a stop, not a drag.
 const TAP_SLOP = 4;
+// A finger held still this long before lifting ends the drag with no momentum.
+const FLING_STALE_MS = 80;
 
 function stopX(column: number): number {
   return column * STOP_SPACING;
@@ -162,8 +165,18 @@ function useRailWidth(): [RefObject<SVGSVGElement | null>, number] {
 }
 
 // What a press remembers: where it started, and the route it slides along, fixed for the
-// whole drag so crossing a fork never switches prongs mid-drag.
-type Press = { startX: number; startPosition: number; route: SliderStop[]; moved: boolean };
+// whole drag so crossing a fork never switches prongs mid-drag. The last move and its speed
+// (columns per ms) decide the momentum on release.
+type Press = {
+  startX: number;
+  startPosition: number;
+  route: SliderStop[];
+  moved: boolean;
+  position: number;
+  lastX: number;
+  lastTime: number;
+  velocity: number;
+};
 
 // design.md, Interactions: the stop slider, drawn as the line's own track map, zoomed in
 // around the picked stop. Drag to slide along the route the knob is on; tap any stop,
@@ -175,8 +188,11 @@ export const StopSlider = memo(function StopSlider({
 }: StopSliderProps) {
   const [svgRef, width] = useRailWidth();
   const pressRef = useRef<Press | null>(null);
+  const mapGroupRef = useRef<SVGGElement>(null);
   // Where the knob sits, in columns, while a drag is under way; null otherwise.
   const [dragPosition, setDragPosition] = useState<number | null>(null);
+  // How long the glide after a fling lasts; null for the normal short glide.
+  const [flingMs, setFlingMs] = useState<number | null>(null);
 
   let selected: SliderStop | null = null;
   if (selectedStationId !== null) {
@@ -205,9 +221,39 @@ export const StopSlider = memo(function StopSlider({
     }
   }
 
+  // Mid-glide the line is still moving toward the picked stop, so a press catches it where it
+  // is on screen, not where it is headed.
+  function visiblePosition(): number {
+    const group = mapGroupRef.current;
+    if (group === null) {
+      return position;
+    }
+    const matrix = new DOMMatrix(getComputedStyle(group).transform);
+    return (width / 2 - matrix.e) / STOP_SPACING;
+  }
+
   function pressDown(event: PointerEvent<SVGSVGElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
-    pressRef.current = { startX: event.clientX, startPosition: position, route, moved: false };
+    const startPosition = visiblePosition();
+    setFlingMs(null);
+    pressRef.current = {
+      startX: event.clientX,
+      startPosition,
+      route,
+      moved: false,
+      position: startPosition,
+      lastX: event.clientX,
+      lastTime: event.timeStamp,
+      velocity: 0,
+    };
+  }
+
+  function trackVelocity(press: Press, event: PointerEvent<SVGSVGElement>) {
+    const elapsed = Math.max(1, event.timeStamp - press.lastTime);
+    // Dragging right brings earlier stops to the middle, so the position falls.
+    press.velocity = -(event.clientX - press.lastX) / STOP_SPACING / elapsed;
+    press.lastX = event.clientX;
+    press.lastTime = event.timeStamp;
   }
 
   function pressMove(event: PointerEvent<SVGSVGElement>) {
@@ -215,6 +261,7 @@ export const StopSlider = memo(function StopSlider({
     if (press === null) {
       return;
     }
+    trackVelocity(press, event);
     const movedBy = event.clientX - press.startX;
     if (Math.abs(movedBy) > TAP_SLOP) {
       press.moved = true;
@@ -227,6 +274,7 @@ export const StopSlider = memo(function StopSlider({
     const lastColumn = press.route[press.route.length - 1].column;
     const wanted = press.startPosition - movedBy / STOP_SPACING;
     const clamped = Math.min(lastColumn, Math.max(firstColumn, wanted));
+    press.position = clamped;
     setDragPosition(clamped);
     pick(nearestOnRoute(press.route, clamped));
   }
@@ -235,7 +283,11 @@ export const StopSlider = memo(function StopSlider({
     const press = pressRef.current;
     pressRef.current = null;
     setDragPosition(null);
-    if (press === null || press.moved) {
+    if (press === null) {
+      return;
+    }
+    if (press.moved) {
+      fling(press, event.timeStamp);
       return;
     }
     const tappedTrain = (event.target as Element).closest("[data-trip-id]");
@@ -248,6 +300,37 @@ export const StopSlider = memo(function StopSlider({
     const column = (event.clientX - box.left - offsetX) / STOP_SPACING;
     const lane = (event.clientY - box.top - EDGE) / LANE_HEIGHT + layout.minLane;
     pick(nearestStop(layout, column, lane, LANE_HEIGHT / STOP_SPACING));
+  }
+
+  // A quick release carries the line on to a stop further along, with a longer glide.
+  function fling(press: Press, releaseTime: number) {
+    const heldStill = releaseTime - press.lastTime > FLING_STALE_MS;
+    if (heldStill) {
+      return;
+    }
+    const range = {
+      firstColumn: press.route[0].column,
+      lastColumn: press.route[press.route.length - 1].column,
+      stopCount: press.route.length,
+    };
+    const target = flingColumn(press.position, press.velocity, range);
+    if (target === null) {
+      return;
+    }
+    const stop = nearestOnRoute(press.route, target);
+    if (stop === null) {
+      return;
+    }
+    setFlingMs(flingGlideMs(stop.column - press.position));
+    pick(stop);
+  }
+
+  // Later moves (a key, a tap on the map) go back to the normal short glide. Trains inside
+  // the group have their own transitions, so only the group's own end counts.
+  function glideEnded(event: TransitionEvent<SVGGElement>) {
+    if (event.target === event.currentTarget) {
+      setFlingMs(null);
+    }
   }
 
   function pressCancel() {
@@ -294,8 +377,12 @@ export const StopSlider = memo(function StopSlider({
   const placedTrains = placeSliderTrains(trains, routeId, layout, nowMs);
 
   let mapClass = "stop-slider__map";
+  const mapStyle: CSSProperties = { transform: `translate(${offsetX}px, 0px)` };
   if (dragPosition !== null) {
     mapClass += " stop-slider__map--dragging";
+  } else if (flingMs !== null) {
+    mapClass += " stop-slider__map--flinging";
+    mapStyle.transitionDuration = `${flingMs}ms`;
   }
   const knobY = stopY(layout, anchor.lane);
 
@@ -324,7 +411,7 @@ export const StopSlider = memo(function StopSlider({
       onPointerCancel={pressCancel}
     >
       {width > 0 && <>
-        <g className={mapClass} style={{ transform: `translate(${offsetX}px, 0px)` }}>
+        <g ref={mapGroupRef} className={mapClass} style={mapStyle} onTransitionEnd={glideEnded}>
           <TrackMap layout={layout} color={color} />
           {placedTrains.map((placed) => <SliderTrain key={placed.train.tripId} layout={layout} placed={placed} color={color} />)}
         </g>
