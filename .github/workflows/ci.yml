@@ -1,0 +1,21 @@
+# Checks types, runs the tests, and builds the site on each push and pull request.
+# Publishing to GitHub Pages is not set up yet.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check types and build
+        run: npm run build

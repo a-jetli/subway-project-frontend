@@ -31,7 +31,9 @@ You need Node 24 and the backend running.
 | `npm run check` | checks the TypeScript types |
 | `npm run build` | checks the types and builds the site into `dist/` |
 
-A deployed build needs `VITE_API_BASE` set to the backend's address, for example `VITE_API_BASE=https://api.example.com npm run build`.
+A deployed build needs `VITE_API_BASE` set to the backend's address, for example `VITE_API_BASE=https://api.example.com npm run build`. Vite writes it into the built files, so changing the backend's address means building again.
+
+GitHub Actions runs `npm test` and `npm run build` on every push (`.github/workflows/ci.yml`).
 
 ## Credits
 
