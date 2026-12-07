@@ -115,8 +115,14 @@
     flex-wrap: nowrap;
   }
 
+  /* Slim on phones, and no zoom or Fit buttons: pinch zooms (owner, 2026-12-07). */
   .map-view__bottom-left {
     align-self: flex-start;
+    padding: 2px;
+  }
+
+  .map-view__controls {
+    display: none;
   }
 
   .map-view__credit {

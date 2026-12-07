@@ -108,3 +108,34 @@
 .feed-status__help-btn[aria-expanded="true"] {
   background-color: var(--color-selected);
 }
+
+/* Slim on phones (owner, 2026-12-07). The map hides its zoom buttons there, so the rule that
+   separated them from the clock goes too. */
+@media (max-width: 699px) {
+  .feed-status::before {
+    display: none;
+  }
+
+  .feed-status__divider {
+    height: 16px;
+    margin: 0 2px;
+  }
+
+  .feed-status__clock {
+    height: 30px;
+    gap: 5px;
+    padding: 0 5px;
+  }
+
+  .feed-status__ring {
+    width: 13px;
+    height: 13px;
+  }
+
+  .feed-status__help-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 5px;
+    font-size: 14px;
+  }
+}
