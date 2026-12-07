@@ -4,7 +4,7 @@ import { lineColor } from "../lineColors.ts";
 import { classifyTrain, estimateProgress, stationIdForStop } from "../trains/positionEstimate.ts";
 import type { TrainClassification } from "../trains/positionEstimate.ts";
 import { TrainMarkerShape } from "../trains/TrainMarker.tsx";
-import { advanceMarker, easedEstimate, headingAtStation, laneLookup, lanePath, spotPastStation } from "../trains/trainPlacement.ts";
+import { advanceMarker, easedEstimate, laneLookup, lanePath, spotAtStation } from "../trains/trainPlacement.ts";
 import type { FamilyLanes, LaneLookup, TrainMarker, TrainSpot } from "../trains/trainPlacement.ts";
 import { mapSizes } from "./mapSizes.ts";
 import { pointAlong } from "./trackCurves.ts";
@@ -92,12 +92,17 @@ function placeTrain(train: Train, markers: Map<string, TrainMarker>, elapsedMs: 
     }
     return { spot: pointAlong(path, eased.progress), moving: true };
   }
-  const station = placement.positions.get(eased.stationId);
-  if (station === undefined) {
+  const spot = spotAtStation(
+    train,
+    eased.stationId,
+    placement.positions,
+    placement.pastStation,
+    (fromStationId, toStationId) => cachedLanePath(train.routeId, fromStationId, toStationId, placement),
+  );
+  if (spot === null) {
     return null;
   }
-  const heading = headingAtStation(train, placement.positions);
-  return { spot: spotPastStation(station, heading, placement.pastStation), moving: false };
+  return { spot, moving: false };
 }
 
 type SonarProps = { shown: ShownTrain[]; positions: ReadonlyMap<string, Point>; radius: number; isStale: boolean };

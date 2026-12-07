@@ -160,6 +160,19 @@ export function pointAlong(points: Point[], progress: number): PathSpot {
   return { point: path[path.length - 1], direction: null };
 }
 
+// The spot `distance` map units along a path from its start (clamped to the path), and which way it runs there.
+export function pointAtDistance(points: Point[], distance: number): PathSpot {
+  const path = withoutRepeats(points);
+  if (path.length < 2) {
+    return { point: path[0], direction: null };
+  }
+  const total = polylineLength(path);
+  if (total === 0) {
+    return { point: path[0], direction: null };
+  }
+  return pointAlong(path, distance / total);
+}
+
 export type PolylineProjection = { edgeIndex: number; fraction: number; distance: number };
 
 export function projectOntoPolyline(point: Point, polyline: Point[]): PolylineProjection {

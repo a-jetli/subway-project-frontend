@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { curveBetween, curveLookup, distanceToPolyline, offsetPolyline, pointAlong, trackPoints } from "./trackCurves.ts";
+import { curveBetween, curveLookup, distanceToPolyline, offsetPolyline, pointAlong, pointAtDistance, trackPoints } from "./trackCurves.ts";
 
 const positions = new Map([
   ["a", { x: 0, y: 0 }],
@@ -52,4 +52,18 @@ test("distance to a path is to its nearest edge", () => {
   const path = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
   assert.equal(distanceToPolyline({ x: 12, y: 5 }, path), 2);
   assert.equal(distanceToPolyline({ x: 5, y: -3 }, path), 3);
+});
+
+test("pointAtDistance walks a given length along a bent path and clamps to the ends", () => {
+  const path = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }];
+  const firstLeg = pointAtDistance(path, 4);
+  assert.deepEqual(firstLeg.point, { x: 4, y: 0 });
+  assert.deepEqual(firstLeg.direction, { x: 1, y: 0 });
+
+  const secondLeg = pointAtDistance(path, 15);
+  assert.deepEqual(secondLeg.point, { x: 10, y: 5 });
+  assert.deepEqual(secondLeg.direction, { x: 0, y: 1 });
+
+  assert.deepEqual(pointAtDistance(path, -5).point, { x: 0, y: 0 });
+  assert.deepEqual(pointAtDistance(path, 999).point, { x: 10, y: 20 });
 });
